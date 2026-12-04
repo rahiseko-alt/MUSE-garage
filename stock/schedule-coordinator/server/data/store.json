@@ -1,0 +1,83 @@
+{
+  "bookings": [
+    {
+      "contact": "sample@example.com",
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "id": "a4ecc448-f4a1-4d07-9105-87810b4996b9",
+      "note": "",
+      "slotId": "546f4772-20b2-497d-8f6e-2b6737ca60e0",
+      "updatedAt": "2026-12-04T06:30:01.715Z",
+      "counterpartName": "サンプル商事",
+      "date": "2026-12-07",
+      "endTime": "14:00",
+      "startTime": "13:00",
+      "status": "confirmed",
+      "title": "打ち合わせ"
+    },
+    {
+      "contact": "",
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "id": "fb416978-bfd5-49c0-8bc3-ec4ca9506212",
+      "note": "",
+      "slotId": "26f74c5a-4c3d-4e34-8588-ff26323fcd39",
+      "updatedAt": "2026-12-04T06:30:01.715Z",
+      "counterpartName": "見本デザイン",
+      "date": "2026-12-05",
+      "endTime": "11:00",
+      "startTime": "10:00",
+      "status": "tentative",
+      "title": "初回相談"
+    }
+  ],
+  "settings": {
+    "businessEndTime": "18:00",
+    "businessName": "サンプル相談室",
+    "businessStartTime": "09:00",
+    "defaultSlotMinutes": 60,
+    "ownerName": "サンプル 太郎",
+    "signature": "サンプル相談室 サンプル 太郎",
+    "updatedAt": "2026-12-04T06:30:01.715Z"
+  },
+  "slots": [
+    {
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "date": "2026-12-05",
+      "endTime": "11:00",
+      "id": "26f74c5a-4c3d-4e34-8588-ff26323fcd39",
+      "note": "",
+      "startTime": "10:00",
+      "title": "初回相談",
+      "updatedAt": "2026-12-04T06:30:01.715Z"
+    },
+    {
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "date": "2026-12-05",
+      "endTime": "15:00",
+      "id": "7776ce68-5a68-4b8b-af87-180f45de3b58",
+      "note": "",
+      "startTime": "14:00",
+      "title": "初回相談",
+      "updatedAt": "2026-12-04T06:30:01.715Z"
+    },
+    {
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "date": "2026-12-07",
+      "endTime": "14:00",
+      "id": "546f4772-20b2-497d-8f6e-2b6737ca60e0",
+      "note": "",
+      "startTime": "13:00",
+      "title": "打ち合わせ",
+      "updatedAt": "2026-12-04T06:30:01.715Z"
+    },
+    {
+      "createdAt": "2026-12-04T06:30:01.715Z",
+      "date": "2026-12-11",
+      "endTime": "11:00",
+      "id": "1e5a7e1d-17cd-48a9-9dc4-1deb2705c34c",
+      "note": "",
+      "startTime": "10:00",
+      "title": "初回相談",
+      "updatedAt": "2026-12-04T06:30:01.715Z"
+    }
+  ]
+}

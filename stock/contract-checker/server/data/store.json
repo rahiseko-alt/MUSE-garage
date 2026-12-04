@@ -1,0 +1,164 @@
+{
+  "records": [
+    {
+      "id": "5dc12b1b-face-46ba-891d-5f750660aae2",
+      "title": "ホームページ制作の発注書",
+      "clientName": "株式会社あおぞら商店",
+      "sourceText": "発注書：ホームページ制作一式。報酬額は330,000円（税込）とします。支払いは検収完了後30日以内に指定口座へ振り込むこと。納期は2027年1月31日までとし、成果物は検収合格をもって納品とする。修正は2回まで無償とし、それ以降は別途協議する。本業務で生じた著作権は制作者に帰属し、第三者へ譲渡しない。業務上知り得た情報は秘密保持の対象とし、第三者に開示しない。着手後に発注者の都合で解約する場合は、進捗分の報酬を支払う。",
+      "terms": [
+        {
+          "key": "amount",
+          "found": true,
+          "value": "330,000円（税込）",
+          "excerpt": "報酬額は330,000円（税込）とします。",
+          "metric": 330000
+        },
+        {
+          "key": "paymentDue",
+          "found": true,
+          "value": "支払いは検収完了後30日以内に指定口座へ振り込むこと。",
+          "excerpt": "支払いは検収完了後30日以内に指定口座へ振り込むこと。",
+          "metric": 30
+        },
+        {
+          "key": "deliveryDue",
+          "found": true,
+          "value": "納期は2027年1月31日までとし、成果物は検収合格をもって納品とする。",
+          "excerpt": "納期は2027年1月31日までとし、成果物は検収合格をもって納品とする。",
+          "metric": null
+        },
+        {
+          "key": "revisionScope",
+          "found": true,
+          "value": "修正は2回まで無償とし、それ以降は別途協議する。",
+          "excerpt": "修正は2回まで無償とし、それ以降は別途協議する。",
+          "metric": 2
+        },
+        {
+          "key": "rights",
+          "found": true,
+          "value": "本業務で生じた著作権は制作者に帰属し、第三者へ譲渡しない。",
+          "excerpt": "本業務で生じた著作権は制作者に帰属し、第三者へ譲渡しない。",
+          "metric": null
+        },
+        {
+          "key": "nda",
+          "found": true,
+          "value": "業務上知り得た情報は秘密保持の対象とし、第三者に開示しない。",
+          "excerpt": "業務上知り得た情報は秘密保持の対象とし、第三者に開示しない。",
+          "metric": null
+        },
+        {
+          "key": "cancellation",
+          "found": true,
+          "value": "着手後に発注者の都合で解約する場合は、進捗分の報酬を支払う。",
+          "excerpt": "着手後に発注者の都合で解約する場合は、進捗分の報酬を支払う。",
+          "metric": null
+        }
+      ],
+      "missingKeys": [],
+      "mismatches": [],
+      "questions": {
+        "email": {
+          "subject": "ホームページ制作の発注書の条件について",
+          "body": "株式会社あおぞら商店 ご担当者様\n\nホームページ制作の発注書の条件を確認しました。不足や標準との違いはありませんでした。\n\nサンプル個人事業主"
+        },
+        "short": "ホームページ制作の発注書の条件を確認しました。不足や標準との違いはありませんでした。"
+      },
+      "status": "checking",
+      "decisionNote": "",
+      "createdAt": "2026-12-04T07:08:13.104Z",
+      "updatedAt": "2026-12-04T07:08:13.104Z"
+    },
+    {
+      "id": "cb5483fd-f501-42fc-b8c0-571893baada0",
+      "title": "チラシ制作の相談メモ",
+      "clientName": "合同会社みなと工房",
+      "sourceText": "制作の件、報酬は20万円でお願いします。納品は来月末まで。支払いは検収後60日以内でお願いします。よろしくお願いいたします。",
+      "terms": [
+        {
+          "key": "amount",
+          "found": true,
+          "value": "200,000円",
+          "excerpt": "制作の件、報酬は20万円でお願いします。",
+          "metric": 200000
+        },
+        {
+          "key": "paymentDue",
+          "found": true,
+          "value": "支払いは検収後60日以内でお願いします。",
+          "excerpt": "支払いは検収後60日以内でお願いします。",
+          "metric": 60
+        },
+        {
+          "key": "deliveryDue",
+          "found": true,
+          "value": "納品は来月末まで。",
+          "excerpt": "納品は来月末まで。",
+          "metric": null
+        },
+        {
+          "key": "revisionScope",
+          "found": false,
+          "value": null,
+          "excerpt": null,
+          "metric": null
+        },
+        {
+          "key": "rights",
+          "found": false,
+          "value": null,
+          "excerpt": null,
+          "metric": null
+        },
+        {
+          "key": "nda",
+          "found": false,
+          "value": null,
+          "excerpt": null,
+          "metric": null
+        },
+        {
+          "key": "cancellation",
+          "found": false,
+          "value": null,
+          "excerpt": null,
+          "metric": null
+        }
+      ],
+      "missingKeys": [
+        "revisionScope",
+        "rights",
+        "nda",
+        "cancellation"
+      ],
+      "mismatches": [
+        {
+          "key": "paymentDue",
+          "contractValue": "60日以内",
+          "standardValue": "納品・検収後30日以内",
+          "note": "標準より支払いが遅い条件です"
+        }
+      ],
+      "questions": {
+        "email": {
+          "subject": "チラシ制作の相談メモの条件について",
+          "body": "合同会社みなと工房 ご担当者様\n\nチラシ制作の相談メモについて、受注前に次の点を確認させてください。\n\n・修正の範囲について、記載がありませんでした。ご条件を教えてください。\n・権利（著作権など）について、記載がありませんでした。ご条件を教えてください。\n・秘密保持について、記載がありませんでした。ご条件を教えてください。\n・解約条件について、記載がありませんでした。ご条件を教えてください。\n・支払期日について、書面では「60日以内」となっていましたが、当方の標準は「納品・検収後30日以内」です。ご相談できますでしょうか。\n\nお手数ですが、ご確認をお願いいたします。\n\nサンプル個人事業主"
+        },
+        "short": "チラシ制作の相談メモの確認です。\n・修正の範囲について、記載がありませんでした。ご条件を教えてください。\n・権利（著作権など）について、記載がありませんでした。ご条件を教えてください。\n・秘密保持について、記載がありませんでした。ご条件を教えてください。\n・解約条件について、記載がありませんでした。ご条件を教えてください。\n・支払期日について、書面では「60日以内」となっていましたが、当方の標準は「納品・検収後30日以内」です。ご相談できますでしょうか。\nご確認をお願いいたします。"
+      },
+      "status": "checking",
+      "decisionNote": "",
+      "createdAt": "2026-12-03T07:08:13.105Z",
+      "updatedAt": "2026-12-03T07:08:13.105Z"
+    }
+  ],
+  "standards": {
+    "businessName": "サンプル個人事業主",
+    "paymentDueDays": 30,
+    "maxRevisions": 2,
+    "allowRightsTransfer": false,
+    "ndaRequired": true,
+    "cancellationRequiresProgressPayment": true
+  }
+}
