@@ -46,24 +46,10 @@ export interface PlanResult {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The token
+// is printed on the server console at startup (never inside a URL), typed
+// into the token form, kept in sessionStorage, and sent as a header.
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -95,9 +81,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json.data;
 }
 
+// The checklist CSV is downloaded with the token in the header (never in
+// the URL) and saved through a Blob, like any other API call.
+async function downloadChecklistCsv(): Promise<void> {
+  const token = getToken();
+  const res = await fetch('/api/export/checklist.csv', {
+    headers: { ...(token ? { 'x-app-token': token } : {}) },
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'bulk-personal-send-checklist.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   getData: () => request<StoreData>('/api/data'),
-  reset: () => request<StoreData>('/api/data/reset', { method: 'POST' }),
+  reset: () => request<StoreData>('/api/data/reset', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
+  downloadChecklistCsv,
   importRecipients: (csv: string) => request<ImportResult>('/api/import/recipients', { method: 'POST', body: JSON.stringify({ csv }) }),
   importFiles: (csv: string) => request<ImportResult>('/api/import/files', { method: 'POST', body: JSON.stringify({ csv }) }),
   addRecipient: (input: Omit<Recipient, 'id' | 'confirmed'>) => request<Recipient>('/api/recipients', { method: 'POST', body: JSON.stringify(input) }),

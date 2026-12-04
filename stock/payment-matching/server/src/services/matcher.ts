@@ -2,12 +2,15 @@ import type {
   BankEntry, BankEntryMatch, MatchRunResult, MatchSummary, NameMapping, Receivable, ReceivableMatch,
 } from '@payment-matching/shared';
 import { normalizeName } from './normalize.js';
-import { SUBSET_SEARCH_BUDGET } from '../config.js';
+import { MATCHING_TIME_BUDGET_MS, SUBSET_SEARCH_BUDGET } from '../config.js';
 
 // 入金の集合から、合計がちょうど target になる組み合わせを探す。
 // 月次の消込では件数が少ない前提だが、 pathological な入力でも
-// 探索回数に上限を付けて止まらないようにする。
-function findSubset(pool: BankEntry[], target: number): BankEntry[] | null {
+// 探索回数に上限を付けて止まらないようにする。あわせて照合全体の
+// 制限時間（deadline）も見て、超えたら state.expired を立てて打ち切る。
+function findSubset(
+  pool: BankEntry[], target: number, deadline: number, state: { expired: boolean },
+): BankEntry[] | null {
   const sorted = [...pool].sort(
     (a, b) => b.amount - a.amount || a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
   );
@@ -15,11 +18,17 @@ function findSubset(pool: BankEntry[], target: number): BankEntry[] | null {
   const dfs = (idx: number, rest: number, acc: BankEntry[]): BankEntry[] | null => {
     if (rest === 0) return acc;
     if (idx >= sorted.length || rest < 0 || budget-- <= 0) return null;
+    if (Date.now() >= deadline) { state.expired = true; return null; }
     const withItem = dfs(idx + 1, rest - sorted[idx].amount, [...acc, sorted[idx]]);
     if (withItem) return withItem;
     return dfs(idx + 1, rest, acc);
   };
   return dfs(0, target, []);
+}
+
+export interface MatchingOptions {
+  // 照合全体の時間予算（ミリ秒）。既定は config の MATCHING_TIME_BUDGET_MS。
+  timeBudgetMs?: number;
 }
 
 interface Attributed { entry: BankEntry; viaMapping: boolean }
@@ -30,7 +39,10 @@ export function runMatching(
   bankEntries: BankEntry[],
   receivables: Receivable[],
   mappings: NameMapping[],
+  options: MatchingOptions = {},
 ): MatchRunResult {
+  const deadline = Date.now() + (options.timeBudgetMs ?? MATCHING_TIME_BUDGET_MS);
+  const timeState = { expired: false };
   const receivableResults = new Map<string, ReceivableMatch>();
   const entryResults = new Map<string, BankEntryMatch>();
 
@@ -125,9 +137,30 @@ export function runMatching(
     }
 
     // 2) 分割入金: 複数の入金の合計が請求金額と一致すれば消込にする。
+    //    照合全体の時間予算を超えた分は、自動で確定せず「要確認（時間切れ）」
+    //    として理由付きで出す。
     for (const r of [...remaining]) {
       if (pool.length < 2) break;
-      const subset = findSubset(pool.map((a) => a.entry), r.amount);
+      if (timeState.expired || Date.now() >= deadline) {
+        timeState.expired = true;
+        receivableResults.set(r.id, {
+          receivableId: r.id, status: 'review',
+          bankEntryIds: pool.map((a) => a.entry.id),
+          reason: '照合の制限時間を超えたため、自動で確定できませんでした（時間切れ）',
+        });
+        remaining.splice(remaining.indexOf(r), 1);
+        continue;
+      }
+      const subset = findSubset(pool.map((a) => a.entry), r.amount, deadline, timeState);
+      if (timeState.expired) {
+        receivableResults.set(r.id, {
+          receivableId: r.id, status: 'review',
+          bankEntryIds: pool.map((a) => a.entry.id),
+          reason: '照合の制限時間を超えたため、自動で確定できませんでした（時間切れ）',
+        });
+        remaining.splice(remaining.indexOf(r), 1);
+        continue;
+      }
       if (subset && subset.length >= 2) {
         const ids = new Set(subset.map((e) => e.id));
         const used = pool.filter((a) => ids.has(a.entry.id));

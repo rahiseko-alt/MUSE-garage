@@ -21,10 +21,12 @@ let copied = 0;
 if (existsSync(samplesDir)) {
   mkdirSync(inboxDir, { recursive: true });
   for (const entry of readdirSync(samplesDir, { withFileTypes: true })) {
-    if (entry.isFile()) {
-      copyFileSync(join(samplesDir, entry.name), join(inboxDir, entry.name));
-      copied += 1;
-    }
+    if (!entry.isFile()) continue;
+    const dest = join(inboxDir, entry.name);
+    // 既にあるファイルは実書類かもしれないので、上書きせずに飛ばす。
+    if (existsSync(dest)) continue;
+    copyFileSync(join(samplesDir, entry.name), dest);
+    copied += 1;
   }
 }
 console.log(`seeded ${DEFAULT_RULES.length} rules, copied ${copied} sample files to inbox`);

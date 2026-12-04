@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import {
-  ConfirmSchema, CreateRecipientSchema, ImportCsvSchema, SetFilesSchema,
+  ConfirmSchema, CreateRecipientSchema, ImportCsvSchema, ResetSchema, SetFilesSchema,
   TemplateSchema, UpdateRecipientSchema, type Recipient,
 } from '@bulk-personal-send/shared';
 import { loadStore, resetStoreToSeed, saveStore } from '../lib/store.js';
@@ -16,7 +16,9 @@ sendRouter.get('/data', (_req: Request, res: Response) => {
   res.json({ data: loadStore() });
 });
 
-sendRouter.post('/data/reset', (_req: Request, res: Response) => {
+// 初期化は確認フラグ（confirm: true）が無いリクエストを断る。実行時は、
+// 現在のデータが store.backup-<日時>.json に残ってから見本に戻る。
+sendRouter.post('/data/reset', validateRequest(ResetSchema), (_req: Request, res: Response) => {
   const seeded = resetStoreToSeed();
   if (!seeded) {
     res.status(500).json({ error: { code: 'NO_SEED', message: '見本データがありません' } });

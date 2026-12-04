@@ -43,24 +43,11 @@ export interface ConvertResult {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The token
+// is never passed in a URL: the user pastes the token printed on its own
+// line at server start into the form in App, and it is kept in
+// sessionStorage from then on.
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }

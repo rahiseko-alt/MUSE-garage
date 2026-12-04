@@ -44,6 +44,12 @@ describe("csvCell", () => {
     expect(csvCell("-123")).toBe("'-123");
     expect(csvCell("@name")).toBe("'@name");
   });
+  it("先頭の空白・タブを取り除いてから判定する", () => {
+    expect(csvCell(" =SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
+    expect(csvCell("\t@name")).toBe("'@name");
+    expect(csvCell("  -123")).toBe("'-123");
+    expect(csvCell("  WC-1001")).toBe("WC-1001");
+  });
   it("カンマを含むセルは引用符で囲む", () => {
     expect(csvCell("a,b")).toBe('"a,b"');
   });

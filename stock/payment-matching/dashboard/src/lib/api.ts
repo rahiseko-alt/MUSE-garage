@@ -70,24 +70,11 @@ export interface NormalizationRule {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The token
+// is printed in the server startup log; the user types it into the token
+// form (see App), and it is kept in sessionStorage and sent as the
+// x-app-token header. Tokens are never passed in URLs.
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -119,9 +106,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json.data;
 }
 
+// CSV downloads also need the token header, so they are fetched as a blob
+// and saved through a temporary object URL instead of a plain link.
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(path, {
+    headers: { ...(token ? { 'x-app-token': token } : {}) },
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   getData: () => request<StoreData>('/api/data'),
-  reset: () => request<StoreData>('/api/data/reset', { method: 'POST' }),
+  reset: () => request<StoreData>('/api/data/reset', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
   importBank: (csv: string) => request<ImportResult>('/api/import/bank', { method: 'POST', body: JSON.stringify({ csv }) }),
   importReceivables: (csv: string) => request<ImportResult>('/api/import/receivables', { method: 'POST', body: JSON.stringify({ csv }) }),
   run: () => request<MatchRunResult>('/api/matching/run'),

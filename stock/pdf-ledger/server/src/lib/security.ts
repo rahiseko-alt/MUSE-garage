@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextFunction, Request, Response } from 'express';
 import type { CorsOptions } from 'cors';
+import { chmodPrivateFile, ensurePrivateDir, writePrivateFile } from './file-perms.js';
 
 export const dataDir = process.env.PDF_LEDGER_DATA_DIR
   ?? join(dirname(fileURLToPath(import.meta.url)), '../../data');
@@ -21,12 +22,17 @@ export function getAppToken(): string {
   try {
     if (existsSync(tokenPath)) {
       const saved = readFileSync(tokenPath, 'utf-8').trim();
-      if (saved) { cachedToken = saved; return saved; }
+      if (saved) {
+        // Tighten permissions on a token file left by an older version.
+        chmodPrivateFile(tokenPath);
+        cachedToken = saved;
+        return saved;
+      }
     }
   } catch { /* fall through and generate a fresh token */ }
   const token = randomBytes(24).toString('hex');
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf-8', mode: 0o600 });
+  ensurePrivateDir(dataDir);
+  writePrivateFile(tokenPath, `${token}\n`);
   cachedToken = token;
   return token;
 }
@@ -87,11 +93,10 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// Every /api route except the health check needs the app token, either in the
-// x-app-token header or (for plain download links) the token query parameter.
+// Every /api route except the health check needs the app token, and only in
+// the x-app-token header. Tokens are never accepted in the URL: query
+// strings leak into browser history, logs and shared screenshots.
 export function requireToken(req: Request, res: Response, next: NextFunction): void {
-  const header = req.header('x-app-token');
-  const query = typeof req.query.token === 'string' ? req.query.token : undefined;
-  if (tokenMatches(header) || tokenMatches(query)) { next(); return; }
+  if (tokenMatches(req.header('x-app-token'))) { next(); return; }
   res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'アプリトークンが必要です' } });
 }

@@ -43,24 +43,11 @@ export interface ExecuteResult {
 }
 
 // --- アプリトークンの扱い ---------------------------------------------------
-// サーバーはローカル専用で、API にはトークンが要る。起動時に表示される
-// トークン付きURLから開くと、ここで取り込んで sessionStorage に保持し、
-// アドレスバーからは消す。
+// サーバーはローカル専用で、API にはトークンが要る。トークンは起動ログに
+// 表示されるものを、画面の入力欄から入れる。入力されたトークンは
+// sessionStorage に保持し、以後 x-app-token ヘッダーで送る。
+// URLでの受け渡しは、履歴やログに残るため行わない。
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* 保存できない環境では、画面のトークン入力欄が受け口になる */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -107,5 +94,20 @@ export const api = {
   addRule: (input: RuleInput) => request<FilingRule>('/api/rules', { method: 'POST', body: JSON.stringify(input) }),
   updateRule: (id: string, input: RuleInput) => request<FilingRule>(`/api/rules/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteRule: (id: string) => request<{ deleted: boolean }>(`/api/rules/${id}`, { method: 'DELETE' }),
-  ledgerCsvUrl: () => `/api/ledger/csv?token=${encodeURIComponent(getToken())}`,
+  // CSVのダウンロードもトークンはヘッダーで送る（URLには含めない）。
+  // 受け取った内容を Blob にして、一時的なリンクで保存させる。
+  downloadLedgerCsv: async (): Promise<void> => {
+    const token = getToken();
+    const res = await fetch('/api/ledger/csv', {
+      headers: { ...(token ? { 'x-app-token': token } : {}) },
+    });
+    if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'ledger.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  },
 };

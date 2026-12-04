@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -22,6 +22,15 @@ describe("store", () => {
     saveStore(data);
     expect(existsSync(`${storePath()}.bak`)).toBe(true);
     expect(loadStore().products[0].stock).toBe(99);
+  });
+
+  it("保存ファイルは権限0600、データフォルダは権限0700で作る", () => {
+    loadStore();
+    expect(statSync(storePath()).mode & 0o777).toBe(0o600);
+    expect(statSync(process.env.DATA_DIR as string).mode & 0o777).toBe(0o700);
+    const data = loadStore();
+    saveStore(data);
+    expect(statSync(`${storePath()}.bak`).mode & 0o777).toBe(0o600);
   });
 
   it("壊れたJSONは空データを返さず、退避してエラーにする", () => {

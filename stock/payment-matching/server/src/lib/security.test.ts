@@ -12,14 +12,20 @@ let port = 0;
 
 interface HttpResult { status: number; body: string }
 
-function call(path: string, headers: Record<string, string> = {}): Promise<HttpResult> {
+function call(
+  path: string,
+  headers: Record<string, string> = {},
+  method = 'GET',
+  body?: string,
+): Promise<HttpResult> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, headers }, (res: IncomingMessage) => {
+    const req = request({ host: '127.0.0.1', port, path, headers, method }, (res: IncomingMessage) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf-8') }));
     });
     req.on('error', reject);
+    if (body !== undefined) req.write(body);
     req.end();
   });
 }
@@ -51,9 +57,9 @@ describe('app token authentication', () => {
     expect(res.status).toBe(200);
   });
 
-  it('accepts the token as a query parameter for download links', async () => {
+  it('rejects the token as a query parameter (header only)', async () => {
     const res = await call('/api/export/csv?kind=unpaid&token=' + 'test-token-for-security-tests');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 
   it('keeps the health check open without a token', async () => {
@@ -67,6 +73,26 @@ describe('app token authentication', () => {
   });
 });
 
+describe('reset confirmation', () => {
+  it('rejects a reset without an explicit confirm flag', async () => {
+    const res = await call('/api/data/reset',
+      { 'x-app-token': 'test-token-for-security-tests', 'content-type': 'application/json' },
+      'POST', JSON.stringify({}));
+    expect(res.status).toBe(400);
+  });
+
+  it('resets with confirm: true and keeps a backup of the previous data', async () => {
+    const { readdirSync } = await import('node:fs');
+    const { dataDir } = await import('./paths.js');
+    const res = await call('/api/data/reset',
+      { 'x-app-token': 'test-token-for-security-tests', 'content-type': 'application/json' },
+      'POST', JSON.stringify({ confirm: true }));
+    expect(res.status).toBe(200);
+    const backups = readdirSync(dataDir).filter((f) => f.startsWith('store.backup-'));
+    expect(backups.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('csv injection guard', () => {
   it('prefixes cells that start with formula characters', () => {
     expect(sanitizeCsvValue('=1+1')).toBe("'=1+1");
@@ -75,5 +101,12 @@ describe('csv injection guard', () => {
     expect(sanitizeCsvValue('@cmd')).toBe("'@cmd");
     expect(sanitizeCsvValue('通常の名前')).toBe('通常の名前');
     expect(sanitizeCsvValue(88000)).toBe('88000');
+  });
+
+  it('strips leading spaces and tabs before judging a cell', () => {
+    expect(sanitizeCsvValue('  =1+1')).toBe("'=1+1");
+    expect(sanitizeCsvValue('\t@cmd')).toBe("'@cmd");
+    expect(sanitizeCsvValue(' \t -2')).toBe("'-2");
+    expect(sanitizeCsvValue('  通常の名前')).toBe('通常の名前');
   });
 });

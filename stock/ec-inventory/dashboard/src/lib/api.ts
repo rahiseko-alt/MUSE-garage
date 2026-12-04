@@ -8,18 +8,8 @@ export class ApiError extends Error {
   }
 }
 
-// 起動時にURLの ?token= を取り込んで sessionStorage に保持する。
-export function bootstrapToken(): string | null {
-  const url = new URL(window.location.href);
-  const fromUrl = url.searchParams.get("token");
-  if (fromUrl) {
-    sessionStorage.setItem(TOKEN_KEY, fromUrl);
-    url.searchParams.delete("token");
-    window.history.replaceState(null, "", url.toString());
-  }
-  return sessionStorage.getItem(TOKEN_KEY);
-}
-
+// トークンはURLでは受け渡さない。起動時にコンソールへ表示された
+// 「ログイン用トークン」を、画面の入力欄から貼って sessionStorage に保持する。
 export function saveToken(token: string): void {
   sessionStorage.setItem(TOKEN_KEY, token);
 }

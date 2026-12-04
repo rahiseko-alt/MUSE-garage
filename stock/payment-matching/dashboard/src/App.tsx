@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ApiError, api, getToken, setToken, yen,
+  ApiError, api, downloadCsv, setToken, yen,
   type BankEntry, type MatchRunResult, type NormalizationRule, type Receivable, type StoreData,
 } from './lib/api.js';
 
@@ -116,7 +116,7 @@ export function App() {
   if (tokenRequired) return (
     <div className="mx-auto max-w-xl p-8">
       <h1 className="mb-2 text-xl font-bold">入金消込・名寄せ</h1>
-      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示されたURL（?token= の後に続く文字列）から開くか、下にトークンを入力してください。</p>
+      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示された「ログイン用トークン」の文字列を、下に入力してください。</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setToken(tokenInput.trim()); setLoading(true); void reload(); }}>
         <input className="w-96 rounded border px-2 py-1" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />
         <button className="rounded bg-blue-600 px-4 py-1 text-white" type="submit">開く</button>
@@ -192,9 +192,9 @@ export function App() {
               <div className="rounded bg-amber-50 p-3"><div className="text-sm text-gray-600">要確認</div><div className="text-lg font-bold">{summary.reviewCount + reviewEntries.length}件</div></div>
             </div>
             <div className="mt-3 flex gap-4 text-sm">
-              <a className="text-blue-600 underline" href={'/api/export/csv?kind=matched&token=' + getToken()}>消込済みCSV</a>
-              <a className="text-blue-600 underline" href={'/api/export/csv?kind=unpaid&token=' + getToken()}>未消込CSV</a>
-              <a className="text-blue-600 underline" href={'/api/export/csv?kind=review&token=' + getToken()}>要確認CSV</a>
+              <button className="text-blue-600 underline" onClick={() => { void downloadCsv('/api/export/csv?kind=matched', 'payment-matching-matched.csv').catch(() => setError('CSVの出力に失敗しました')); }}>消込済みCSV</button>
+              <button className="text-blue-600 underline" onClick={() => { void downloadCsv('/api/export/csv?kind=unpaid', 'payment-matching-unpaid.csv').catch(() => setError('CSVの出力に失敗しました')); }}>未消込CSV</button>
+              <button className="text-blue-600 underline" onClick={() => { void downloadCsv('/api/export/csv?kind=review', 'payment-matching-review.csv').catch(() => setError('CSVの出力に失敗しました')); }}>要確認CSV</button>
             </div>
 
             <h3 className="mt-5 font-bold">消込済み</h3>

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +31,16 @@ describe('store safety', () => {
     expect(existsSync(`${storePath}.bak`)).toBe(true);
     const bak = JSON.parse(readFileSync(`${storePath}.bak`, 'utf-8'));
     expect(bak.mappings).toEqual([]);
+  });
+
+  it('restricts the store, its backup and the data directory to the owner', () => {
+    saveStore(sample);
+    const fileMode = statSync(storePath).mode & 0o777;
+    const bakMode = statSync(`${storePath}.bak`).mode & 0o777;
+    const dirMode = statSync(dir).mode & 0o777;
+    expect(fileMode).toBe(0o600);
+    expect(bakMode).toBe(0o600);
+    expect(dirMode).toBe(0o700);
   });
 
   it('quarantines a corrupt store and throws instead of returning empty data', () => {

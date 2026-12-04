@@ -1,13 +1,15 @@
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  copyFileSync, existsSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { Recipient, Template } from '@bulk-personal-send/shared';
 import { dataDir } from './paths.js';
+import { ensureDataDir, restrictFile } from './security.js';
 
 export const storePath = join(dataDir, 'store.json');
 // The seed is version-controlled; the live store is runtime data and is not.
-const seedPath = join(dataDir, '..', 'seed.json');
+// Tests may point BULK_PERSONAL_SEND_SEED_PATH at a fixture seed instead.
+const seedPath = process.env.BULK_PERSONAL_SEND_SEED_PATH ?? join(dataDir, '..', 'seed.json');
 
 export interface StoreData {
   recipients: Recipient[];
@@ -63,7 +65,7 @@ function readStore(): StoreData {
     // the real records. Quarantine the broken file and stop with an error.
     const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
     const quarantinePath = join(dataDir, `store.corrupt-${stamp}.json`);
-    try { renameSync(storePath, quarantinePath); } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
+    try { renameSync(storePath, quarantinePath); restrictFile(quarantinePath); } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
     console.error(`[store] store file was corrupt; moved to ${quarantinePath}`);
     throw new Error('データファイルが壊れていたため、退避して停止しました');
   }
@@ -71,13 +73,18 @@ function readStore(): StoreData {
 
 // Atomic save: keep the previous content in store.json.bak, write to a
 // temporary file, then rename over the store so a crash mid-write can never
-// leave a half-written store behind.
+// leave a half-written store behind. The data directory stays 0700 and the
+// store, its backup, and temporary files stay 0600.
 function writeStore(data: StoreData): void {
-  mkdirSync(dataDir, { recursive: true });
-  if (existsSync(storePath)) copyFileSync(storePath, `${storePath}.bak`);
+  ensureDataDir();
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, `${storePath}.bak`);
+    restrictFile(`${storePath}.bak`);
+  }
   const tmpPath = join(dataDir, `store.json.tmp-${process.pid}-${Date.now()}`);
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
   renameSync(tmpPath, storePath);
+  restrictFile(storePath);
 }
 
 export function loadStore(): StoreData {
@@ -89,10 +96,19 @@ export function saveStore(data: StoreData): void {
 }
 
 // Restore the live store to the version-controlled seed (sample data).
+// The current data is first copied to store.backup-<stamp>.json (0600), so a
+// reset never destroys the only copy of the user's records.
 // Returns null when no seed file exists.
 export function resetStoreToSeed(): StoreData | null {
   if (!existsSync(seedPath)) return null;
   const seeded = normalize(JSON.parse(readFileSync(seedPath, 'utf-8')));
+  if (existsSync(storePath)) {
+    ensureDataDir();
+    const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+    const backupPath = join(dataDir, `store.backup-${stamp}.json`);
+    copyFileSync(storePath, backupPath);
+    restrictFile(backupPath);
+  }
   writeStore(seeded);
   return seeded;
 }

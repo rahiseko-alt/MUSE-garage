@@ -1,9 +1,10 @@
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  copyFileSync, existsSync, readFileSync, renameSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { LedgerDocument, Settings } from '@pdf-ledger/shared';
 import { dataDir } from './security.js';
+import { chmodPrivateFile, ensurePrivateDir, writePrivateFile } from './file-perms.js';
 
 export const storePath = join(dataDir, 'store.json');
 export const uploadsDir = join(dataDir, 'uploads');
@@ -71,7 +72,10 @@ function readStore(): StoreData {
     // the real records. Quarantine the broken file and stop with an error.
     const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
     const quarantinePath = join(dataDir, `store.corrupt-${stamp}.json`);
-    try { renameSync(storePath, quarantinePath); } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
+    try {
+      renameSync(storePath, quarantinePath);
+      chmodPrivateFile(quarantinePath);
+    } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
     console.error(`[store] store file was corrupt; moved to ${quarantinePath}`);
     throw new Error('データファイルが壊れていたため、退避して停止しました');
   }
@@ -79,13 +83,18 @@ function readStore(): StoreData {
 
 // Atomic save: keep the previous content in store.json.bak, write to a
 // temporary file, then rename over the store so a crash mid-write can never
-// leave a half-written store behind.
+// leave a half-written store behind. The data directory is 0700 and every
+// file in it is 0600: the store holds customer information.
 function writeStore(data: StoreData): void {
-  mkdirSync(dataDir, { recursive: true });
-  if (existsSync(storePath)) copyFileSync(storePath, `${storePath}.bak`);
+  ensurePrivateDir(dataDir);
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, `${storePath}.bak`);
+    chmodPrivateFile(`${storePath}.bak`);
+  }
   const tmpPath = join(dataDir, `store.json.tmp-${process.pid}-${Date.now()}`);
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  writePrivateFile(tmpPath, JSON.stringify(data, null, 2));
   renameSync(tmpPath, storePath);
+  chmodPrivateFile(storePath);
 }
 
 export function loadStore(): StoreData {

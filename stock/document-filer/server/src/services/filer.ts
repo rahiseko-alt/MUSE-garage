@@ -1,28 +1,49 @@
-import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import {
+  existsSync, linkSync, lstatSync, readdirSync, renameSync, statSync, unlinkSync,
+} from 'node:fs';
+import { dirname, extname, join, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
   ExecuteResult, ExecuteResultItem, FilingRule, LedgerEntry, PlanItem,
 } from '@document-filer/shared';
 import { FILED_DIR_NAME, INBOX_DIR_NAME, NAME_TEMPLATE } from '../config.js';
 import { dataDir } from '../lib/paths.js';
-import { isPlainFileName, resolveInside, sanitizeNameComponent } from './path-safety.js';
+import { chmodPrivateFile, ensurePrivateDir } from '../lib/file-perms.js';
+import {
+  isPlainFileName, realpathOf, resolveInside, sanitizeNameComponent,
+} from './path-safety.js';
 
 export const inboxDir = join(dataDir, INBOX_DIR_NAME);
 export const filedDir = join(dataDir, FILED_DIR_NAME);
 
 export function ensureDataDirs(): void {
-  mkdirSync(inboxDir, { recursive: true });
-  mkdirSync(filedDir, { recursive: true });
+  ensurePrivateDir(inboxDir);
+  ensurePrivateDir(filedDir);
 }
 
 // 受け取りフォルダ直下のファイル名だけを返す（フォルダや隠しファイルは除く）。
+// シンボリックリンクのファイルも一覧には出すが、リンク先の検査は
+// planOne / executePlan 側で行い、外を指すものは扱わない。
 export function listInboxFiles(): string[] {
   ensureDataDirs();
   return readdirSync(inboxDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
+    .filter((entry) => !entry.name.startsWith('.') && (entry.isFile() || entry.isSymbolicLink()))
+    .filter((entry) => {
+      try {
+        return statSync(join(inboxDir, entry.name)).isFile();
+      } catch {
+        return false;
+      }
+    })
     .map((entry) => entry.name)
     .sort();
+}
+
+// path が base の実パスの中にあるか（シンボリックリンク解決後で判定する）。
+function isRealInside(base: string, path: string): boolean {
+  const baseReal = realpathOf(base);
+  const targetReal = realpathOf(path);
+  return targetReal === baseReal || targetReal.startsWith(baseReal + sep);
 }
 
 interface ParsedDate {
@@ -83,6 +104,15 @@ export function planOne(
   rules: FilingRule[],
   takenDestinations: Set<string>,
 ): PlanItem {
+  // シンボリックリンクは、リンク先がどこであっても扱わない。
+  // （一覧に出たファイルだけが対象。ディスクに無い名前では検査しない。）
+  try {
+    if (lstatSync(join(inboxDir, fileName)).isSymbolicLink()) {
+      return { fileName, status: 'review', reason: 'シンボリックリンクは扱いません' };
+    }
+  } catch {
+    // ファイルが無い場合は、ここでは判定しない。
+  }
   const ext = extname(fileName);
   const stem = ext ? fileName.slice(0, -ext.length) : fileName;
 
@@ -115,6 +145,11 @@ export function planOne(
   if (!destAbs) {
     return { fileName, status: 'review', reason: '仕分け先のフォルダ名が不正です' };
   }
+  // 仕分け先の途中にシンボリックリンクがあり、保存フォルダの外を指す
+  // 場合は扱わない（文字列の検査だけでは見抜けないため実パスで確かめる）。
+  if (!isRealInside(filedDir, destAbs)) {
+    return { fileName, status: 'review', reason: '仕分け先が保存フォルダの外を指しています' };
+  }
   const destKey = `${destinationFolder}/${newName}`;
   if (takenDestinations.has(destKey) || existsSync(destAbs)) {
     return {
@@ -137,15 +172,56 @@ export function buildPlan(rules: FilingRule[], files: string[] = listInboxFiles(
   });
 }
 
+export interface MovedFile {
+  from: string;
+  to: string;
+}
+
+// 排他的な移動: 移動先へハードリンクを作り（同名があれば linkSync が
+// EEXIST で失敗するので、「存在確認 → 移動」の競合が起きない）、その後
+// 移動元を消す。移動先を消す側の失敗では、作ったリンクを消して戻す。
+export function moveFileExclusive(src: string, dest: string): void {
+  linkSync(src, dest);
+  try {
+    unlinkSync(src);
+  } catch (err) {
+    try {
+      unlinkSync(dest);
+    } catch {
+      // リンクを消すことにも失敗した場合は、元のエラーを優先する。
+    }
+    throw err;
+  }
+  chmodPrivateFile(dest);
+}
+
+// 台帳の保存に失敗したときの巻き戻し: 移動したファイルを元の場所へ戻す。
+function rollbackMoves(moves: MovedFile[]): void {
+  for (const move of [...moves].reverse()) {
+    try {
+      renameSync(move.to, move.from);
+    } catch (err) {
+      console.error('[filer] failed to roll back moved file:', move, err);
+    }
+  }
+}
+
 // プレビューで ready になったものだけを実際に移動し、台帳の行を返す。
 // 実行の直前にもう一度案を作り直すので、プレビュー後に状況が変わって
 // いても、上書きや規則外の移動は起きない。
-export function executePlan(rules: FilingRule[], requested: string[]): { result: ExecuteResult; ledger: LedgerEntry[] } {
+// saveLedger が渡された場合は、移動後に台帳保存までを一体の処理とし、
+// 保存に失敗したら移動したファイルをすべて元へ戻してエラーを投げる。
+export function executePlan(
+  rules: FilingRule[],
+  requested: string[],
+  saveLedger?: (entries: LedgerEntry[]) => void,
+): { result: ExecuteResult; ledger: LedgerEntry[]; moves: MovedFile[] } {
   ensureDataDirs();
   const plan = buildPlan(rules);
   const byName = new Map(plan.map((p) => [p.fileName, p]));
   const results: ExecuteResultItem[] = [];
   const ledger: LedgerEntry[] = [];
+  const moves: MovedFile[] = [];
   const executedAt = new Date().toISOString();
 
   for (const fileName of requested) {
@@ -168,17 +244,56 @@ export function executePlan(rules: FilingRule[], requested: string[]): { result:
       results.push({ fileName, moved: false, reason: '移動元または移動先のパスが不正です' });
       continue;
     }
-    if (existsSync(dest)) {
-      results.push({ fileName, moved: false, reason: '同名のファイルが仕分け先に既にあります（上書きしません）' });
+    // シンボリックリンクは扱わない。実パスでも移動元・移動先がそれぞれの
+    // フォルダの中にあることを確かめる（リンク経由の外向き参照の防止）。
+    let srcIsLink = false;
+    try {
+      srcIsLink = lstatSync(src).isSymbolicLink();
+    } catch {
+      srcIsLink = false;
+    }
+    if (srcIsLink) {
+      results.push({ fileName, moved: false, reason: 'シンボリックリンクは扱いません' });
       continue;
     }
-    mkdirSync(dirname(dest), { recursive: true });
-    renameSync(src, dest);
+    if (!isRealInside(inboxDir, src)) {
+      results.push({ fileName, moved: false, reason: '移動元が受け取りフォルダの外を指しています' });
+      continue;
+    }
+    ensurePrivateDir(dirname(dest));
+    if (!isRealInside(filedDir, dest)) {
+      results.push({ fileName, moved: false, reason: '仕分け先が保存フォルダの外を指しています' });
+      continue;
+    }
+    try {
+      moveFileExclusive(src, dest);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      results.push({
+        fileName,
+        moved: false,
+        reason: code === 'EEXIST'
+          ? '同名のファイルが仕分け先に既にあります（上書きしません）'
+          : 'ファイルの移動に失敗しました',
+      });
+      continue;
+    }
+    moves.push({ from: src, to: dest });
     const destination = `${item.destinationFolder}/${item.newName}`;
     ledger.push({
       id: randomUUID(), originalName: fileName, newName: item.newName, destination, executedAt,
     });
     results.push({ fileName, moved: true, newName: item.newName, destination });
+  }
+
+  if (saveLedger && ledger.length > 0) {
+    try {
+      saveLedger(ledger);
+    } catch (err) {
+      // 台帳に残せない移動は無かったことにする。
+      rollbackMoves(moves);
+      throw err;
+    }
   }
 
   return {
@@ -188,5 +303,6 @@ export function executePlan(rules: FilingRule[], requested: string[]): { result:
       skippedCount: results.filter((r) => !r.moved).length,
     },
     ledger,
+    moves,
   };
 }

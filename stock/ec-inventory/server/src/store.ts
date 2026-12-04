@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { storeDataSchema, type StoreData } from "@ec-inventory/shared";
@@ -13,6 +13,26 @@ export function dataDir(): string {
 
 export function storePath(): string {
   return join(dataDir(), "store.json");
+}
+
+// data フォルダは権限0700、保存ファイルは権限0600に制限する。
+function ensureDataDir(): string {
+  const dir = dataDir();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // 権限設定に失敗しても動作は続ける
+  }
+  return dir;
+}
+
+function restrictFile(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch {
+    // 権限設定に失敗しても動作は続ける
+  }
 }
 
 function cloneSeed(): StoreData {
@@ -36,6 +56,7 @@ export function loadStore(): StoreData {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const quarantine = join(dataDir(), `store.corrupt-${stamp}.json`);
     renameSync(path, quarantine);
+    restrictFile(quarantine);
     throw new Error(`保存データが壊れていたため退避しました: ${quarantine}`);
   }
   const result = storeDataSchema.safeParse(parsed);
@@ -43,20 +64,24 @@ export function loadStore(): StoreData {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const quarantine = join(dataDir(), `store.corrupt-${stamp}.json`);
     renameSync(path, quarantine);
+    restrictFile(quarantine);
     throw new Error(`保存データの形が正しくないため退避しました: ${quarantine}`);
   }
   return result.data;
 }
 
 // 保存。一時ファイルへ書いてからリネームする原子的方式で、直前の内容を .bak に残す。
+// 保存ファイルと .bak は権限0600にする。
 export function saveStore(data: StoreData): void {
-  const dir = dataDir();
-  mkdirSync(dir, { recursive: true });
+  ensureDataDir();
   const path = storePath();
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+  writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
+  restrictFile(tmp);
   if (existsSync(path)) {
     copyFileSync(path, `${path}.bak`);
+    restrictFile(`${path}.bak`);
   }
   renameSync(tmp, path);
+  restrictFile(path);
 }

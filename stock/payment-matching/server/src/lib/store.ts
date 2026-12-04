@@ -1,5 +1,5 @@
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { BankEntry, NameMapping, Receivable } from '@payment-matching/shared';
@@ -16,6 +16,22 @@ export interface StoreData {
 }
 
 const emptyStore: StoreData = { bankEntries: [], receivables: [], mappings: [] };
+
+// Runtime files hold customer data: the data directory is owner-only (0700)
+// and every file in it is owner read/write only (0600). mkdir/write modes
+// alone are not enough because the umask can widen them, so chmod explicitly.
+function ensureDataDir(): void {
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  try { chmodSync(dataDir, 0o700); } catch { /* filesystems without modes */ }
+}
+
+function restrictFile(path: string): void {
+  try { chmodSync(path, 0o600); } catch { /* filesystems without modes */ }
+}
+
+function stamp(): string {
+  return new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+}
 
 function normalize(parsed: unknown): StoreData {
   if (parsed && typeof parsed === 'object') {
@@ -51,9 +67,8 @@ function readStore(): StoreData {
   } catch {
     // Never silently fall back to empty data: a later save would overwrite
     // the real records. Quarantine the broken file and stop with an error.
-    const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
-    const quarantinePath = join(dataDir, `store.corrupt-${stamp}.json`);
-    try { renameSync(storePath, quarantinePath); } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
+    const quarantinePath = join(dataDir, `store.corrupt-${stamp()}.json`);
+    try { renameSync(storePath, quarantinePath); restrictFile(quarantinePath); } catch (err) { console.error('[store] failed to quarantine corrupt store:', err); }
     console.error(`[store] store file was corrupt; moved to ${quarantinePath}`);
     throw new Error('データファイルが壊れていたため、退避して停止しました');
   }
@@ -63,11 +78,15 @@ function readStore(): StoreData {
 // temporary file, then rename over the store so a crash mid-write can never
 // leave a half-written store behind.
 function writeStore(data: StoreData): void {
-  mkdirSync(dataDir, { recursive: true });
-  if (existsSync(storePath)) copyFileSync(storePath, `${storePath}.bak`);
+  ensureDataDir();
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, `${storePath}.bak`);
+    restrictFile(`${storePath}.bak`);
+  }
   const tmpPath = join(dataDir, `store.json.tmp-${process.pid}-${Date.now()}`);
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
   renameSync(tmpPath, storePath);
+  restrictFile(storePath);
 }
 
 export function loadStore(): StoreData {
@@ -79,9 +98,16 @@ export function saveStore(data: StoreData): void {
 }
 
 // Restore the live store to the version-controlled seed (sample data).
-// Returns null when no seed file exists.
+// The current data is first copied to store.backup-<日時>.json so a reset
+// can always be undone by hand. Returns null when no seed file exists.
 export function resetStoreToSeed(): StoreData | null {
   if (!existsSync(seedPath)) return null;
+  if (existsSync(storePath)) {
+    ensureDataDir();
+    const backupPath = join(dataDir, `store.backup-${stamp()}.json`);
+    copyFileSync(storePath, backupPath);
+    restrictFile(backupPath);
+  }
   const seeded = normalize(JSON.parse(readFileSync(seedPath, 'utf-8')));
   writeStore(seeded);
   return seeded;

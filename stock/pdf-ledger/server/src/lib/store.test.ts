@@ -1,4 +1,6 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdtempSync, readdirSync, statSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -41,6 +43,15 @@ describe('store', () => {
     store.saveStore(changed);
     expect(existsSync(join(dataDir, 'store.json.bak'))).toBe(true);
     expect(store.loadStore().settings.bankAccountName).toBe('当座預金');
+  });
+
+  it('restricts permissions: data dir 0700, store and backup files 0600', () => {
+    store.saveStore(sample);
+    store.saveStore(sample);
+    const mode = (p: string) => statSync(p).mode & 0o777;
+    expect(mode(dataDir)).toBe(0o700);
+    expect(mode(join(dataDir, 'store.json'))).toBe(0o600);
+    expect(mode(join(dataDir, 'store.json.bak'))).toBe(0o600);
   });
 
   it('quarantines a corrupt store file and throws instead of returning empty data', () => {

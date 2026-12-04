@@ -1,12 +1,25 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { request, type IncomingMessage } from 'node:http';
 import type { Server } from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.APP_TOKEN = 'test-token-for-routes';
-process.env.BULK_PERSONAL_SEND_DATA_DIR = mkdtempSync(join(tmpdir(), 'bulk-personal-send-routes-'));
+const testDataDir = mkdtempSync(join(tmpdir(), 'bulk-personal-send-routes-'));
+process.env.BULK_PERSONAL_SEND_DATA_DIR = testDataDir;
+
+const seedData = {
+  recipients: [{
+    id: 'seed1', name: '見本 太郎', destination: 'sample@example.com',
+    fileName: 'sample.pdf', fields: {}, confirmed: false,
+  }],
+  files: ['sample.pdf'],
+  template: { subject: '見本の件名', body: '見本の本文' },
+};
+const seedFile = join(mkdtempSync(join(tmpdir(), 'bulk-personal-send-seed-')), 'seed.json');
+writeFileSync(seedFile, JSON.stringify(seedData), 'utf-8');
+process.env.BULK_PERSONAL_SEND_SEED_PATH = seedFile;
 
 const { app } = await import('../index.js');
 const { saveStore } = await import('../lib/store.js');
@@ -97,5 +110,38 @@ describe('plan and confirmation flow', () => {
     const data = await call('GET', '/api/data');
     const recipients = JSON.parse(data.body).data.recipients;
     expect(recipients.every((r: { confirmed: boolean }) => r.confirmed === false)).toBe(true);
+  });
+});
+
+describe('data reset safety', () => {
+  it('refuses a reset without the confirm flag', async () => {
+    const noBody = await call('POST', '/api/data/reset');
+    expect(noBody.status).toBe(400);
+    const falseFlag = await call('POST', '/api/data/reset', { confirm: false });
+    expect(falseFlag.status).toBe(400);
+  });
+
+  it('backs up the current data (0600) before restoring the seed', async () => {
+    saveStore({
+      recipients: [{
+        id: 'before-reset', name: '初期化前 データ', destination: 'before@example.com',
+        fileName: 'before.pdf', fields: {}, confirmed: false,
+      }],
+      files: ['before.pdf'],
+      template: { subject: '初期化前の件名', body: '初期化前の本文' },
+    });
+
+    const res = await call('POST', '/api/data/reset', { confirm: true });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).data).toEqual(seedData);
+
+    const backups = readdirSync(testDataDir).filter((f) => f.startsWith('store.backup-'));
+    expect(backups.length).toBe(1);
+    const backup = JSON.parse(readFileSync(join(testDataDir, backups[0]), 'utf-8'));
+    expect(backup.recipients[0].id).toBe('before-reset');
+    expect(statSync(join(testDataDir, backups[0])).mode & 0o777).toBe(0o600);
+
+    const data = await call('GET', '/api/data');
+    expect(JSON.parse(data.body).data).toEqual(seedData);
   });
 });

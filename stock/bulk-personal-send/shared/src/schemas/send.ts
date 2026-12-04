@@ -41,6 +41,13 @@ export const ConfirmSchema = z.object({
 });
 export type ConfirmInput = z.infer<typeof ConfirmSchema>;
 
+// データの初期化（見本データへの復元）は、明示的な確認フラグが必須。
+// フラグが無いリクエストは 400 で断る。
+export const ResetSchema = z.object({
+  confirm: z.literal(true),
+});
+export type ResetInput = z.infer<typeof ResetSchema>;
+
 export const ImportCsvSchema = z.object({
   csv: z.string().min(1).max(2_000_000),
 });

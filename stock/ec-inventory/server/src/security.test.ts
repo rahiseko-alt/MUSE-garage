@@ -45,10 +45,18 @@ describe("APIトークン認証", () => {
     const body = (await res.json()) as { data: unknown[] };
     expect(Array.isArray(body.data)).toBe(true);
   });
-  it("CSVダウンロードは token クエリでも開く", async () => {
+  it("token クエリでは開けない（URLでの受け渡しは廃止）", async () => {
+    const res = await fetch(`${base}/api/products?token=test-token`);
+    expect(res.status).toBe(401);
     const mallsRes = await fetch(`${base}/api/malls`, { headers: { "x-app-token": "test-token" } });
     const malls = (await mallsRes.json()) as { data: { id: string }[] };
-    const res = await fetch(`${base}/api/export/${malls.data[0].id}?token=test-token`);
+    const csvRes = await fetch(`${base}/api/export/${malls.data[0].id}?token=test-token`);
+    expect(csvRes.status).toBe(401);
+  });
+  it("CSVダウンロードはヘッダーのトークンで開く", async () => {
+    const mallsRes = await fetch(`${base}/api/malls`, { headers: { "x-app-token": "test-token" } });
+    const malls = (await mallsRes.json()) as { data: { id: string }[] };
+    const res = await fetch(`${base}/api/export/${malls.data[0].id}`, { headers: { "x-app-token": "test-token" } });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
   });
