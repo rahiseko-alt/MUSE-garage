@@ -10,7 +10,7 @@ export interface RetrieveOptions {
 export function retrieveExpenses(expenses: Expense[], options: RetrieveOptions = {}): Expense[] {
   try {
     return expenses.filter((expense) => {
-      if (options.month && !expense.date.startsWith(options.month)) return false;
+      if (options.month && !(expense.date ?? '').startsWith(options.month)) return false;
       if (options.category && expense.category !== options.category) return false;
       if (options.query) {
         const text = `${expense.description} ${expense.payee}`;

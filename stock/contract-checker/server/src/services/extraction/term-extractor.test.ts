@@ -44,3 +44,48 @@ describe('extractTerms', () => {
     expect(terms.every((t) => !t.found)).toBe(true);
   });
 });
+
+describe('誤判定しやすい文章の扱い', () => {
+  it('a: 報酬が別途協議なら、交通費の金額を報酬額として拾わない', () => {
+    const terms = byKey('報酬は別途協議し、交通費は5,000円とする');
+    const amount = terms.get('amount');
+    expect(amount?.metric).toBeNull();
+    expect(amount?.value).toBe('未確定（別途協議）');
+    expect(amount?.uncertain).toBe(true);
+  });
+
+  it('b: 「納品後30日以内に支払う」は支払条件であり、納期として拾わない', () => {
+    const terms = byKey('納品後30日以内に支払う');
+    expect(terms.get('paymentDue')?.found).toBe(true);
+    expect(terms.get('paymentDue')?.metric).toBe(30);
+    expect(terms.get('deliveryDue')?.found).toBe(false);
+  });
+
+  it('c: 「修正回数は無制限ではない」は無制限と判定しない', () => {
+    const terms = byKey('修正回数は無制限ではない');
+    const revision = terms.get('revisionScope');
+    expect(revision?.found).toBe(true);
+    expect(revision?.metric).toBeNull();
+    expect(revision?.value).toBe('制限あり（詳細は要確認）');
+    expect(revision?.uncertain).toBe(true);
+  });
+
+  it('c2: 否定のない「無制限」は従来どおり無制限として拾う', () => {
+    expect(byKey('修正は無制限に対応します。').get('revisionScope')?.metric).toBe(9999);
+  });
+
+  it('d: 「秘密保持条件は別途定める」は内容が別途であることを区別して出す', () => {
+    const terms = byKey('秘密保持条件は別途定める');
+    const nda = terms.get('nda');
+    expect(nda?.found).toBe(true);
+    expect(nda?.value).toBe('記載あり（内容は別途・要確認）');
+    expect(nda?.uncertain).toBe(true);
+  });
+
+  it('未確定の項目は要確認（missingKeys）に回る', () => {
+    const terms = extractTerms('報酬は別途協議し、交通費は5,000円とする。秘密保持条件は別途定める。');
+    const keys = terms.filter((t) => !t.found || t.uncertain).map((t) => t.key);
+    expect(keys).toContain('amount');
+    expect(keys).toContain('nda');
+  });
+});

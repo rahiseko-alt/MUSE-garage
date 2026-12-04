@@ -9,7 +9,8 @@ import {
  * 未記載は「要確認」として出し、相手へ確かめる文の下書きに回す。
  */
 export function detectMissing(terms: ExtractedTerm[]): TermKey[] {
-  return terms.filter((t) => !t.found).map((t) => t.key);
+  // 書かれていない項目に加え、書かれていても確定していない項目（uncertain）も「要確認」に回す
+  return terms.filter((t) => !t.found || t.uncertain).map((t) => t.key);
 }
 
 export function missingMessages(missing: TermKey[]): string[] {

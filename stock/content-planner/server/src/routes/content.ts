@@ -18,11 +18,22 @@ import {
 
 export const contentRouter = Router();
 
+// 非同期ハンドラのエラーをエラーハンドラへ渡すためのラッパー
+type AsyncHandler = (
+  req: import("express").Request,
+  res: import("express").Response,
+) => Promise<unknown>;
+const h =
+  (fn: AsyncHandler) =>
+  (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+    void fn(req, res).catch(next);
+  };
+
 function fail(res: import("express").Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message, details: null } });
 }
 
-contentRouter.get("/state", async (_req, res) => {
+contentRouter.get("/state", h(async (_req, res) => {
   const store = await loadStore();
   const today = todayKey();
   const [y, m] = today.split("-").map(Number);
@@ -39,71 +50,71 @@ contentRouter.get("/state", async (_req, res) => {
       today,
     },
   });
-});
+}));
 
-contentRouter.put("/profile", validateBody(profileSchema), async (req, res) => {
+contentRouter.put("/profile", validateBody(profileSchema), h(async (req, res) => {
   const store = await loadStore();
   store.profile = req.body;
   await saveStore(store);
   res.json({ data: store.profile });
-});
+}));
 
 // 実績メモ
-contentRouter.post("/achievements", validateBody(achievementNoteInputSchema), async (req, res) => {
+contentRouter.post("/achievements", validateBody(achievementNoteInputSchema), h(async (req, res) => {
   const store = await loadStore();
   const note = { id: newId("ach"), ...req.body };
   store.achievements.push(note);
   await saveStore(store);
   res.status(201).json({ data: note });
-});
+}));
 
-contentRouter.delete("/achievements/:id", async (req, res) => {
+contentRouter.delete("/achievements/:id", h(async (req, res) => {
   const store = await loadStore();
   const before = store.achievements.length;
   store.achievements = store.achievements.filter((a) => a.id !== req.params.id);
   if (store.achievements.length === before) return fail(res, 404, "NOT_FOUND", "実績メモが見つかりません");
   await saveStore(store);
   res.json({ data: { deleted: true } });
-});
+}));
 
 // ノウハウメモ
-contentRouter.post("/knowhows", validateBody(knowhowNoteInputSchema), async (req, res) => {
+contentRouter.post("/knowhows", validateBody(knowhowNoteInputSchema), h(async (req, res) => {
   const store = await loadStore();
   const note = { id: newId("kno"), ...req.body };
   store.knowhows.push(note);
   await saveStore(store);
   res.status(201).json({ data: note });
-});
+}));
 
-contentRouter.delete("/knowhows/:id", async (req, res) => {
+contentRouter.delete("/knowhows/:id", h(async (req, res) => {
   const store = await loadStore();
   const before = store.knowhows.length;
   store.knowhows = store.knowhows.filter((k) => k.id !== req.params.id);
   if (store.knowhows.length === before) return fail(res, 404, "NOT_FOUND", "ノウハウメモが見つかりません");
   await saveStore(store);
   res.json({ data: { deleted: true } });
-});
+}));
 
 // お客様の声
-contentRouter.post("/voices", validateBody(voiceNoteInputSchema), async (req, res) => {
+contentRouter.post("/voices", validateBody(voiceNoteInputSchema), h(async (req, res) => {
   const store = await loadStore();
   const note = { id: newId("voi"), ...req.body };
   store.voices.push(note);
   await saveStore(store);
   res.status(201).json({ data: note });
-});
+}));
 
-contentRouter.delete("/voices/:id", async (req, res) => {
+contentRouter.delete("/voices/:id", h(async (req, res) => {
   const store = await loadStore();
   const before = store.voices.length;
   store.voices = store.voices.filter((v) => v.id !== req.params.id);
   if (store.voices.length === before) return fail(res, 404, "NOT_FOUND", "お客様の声が見つかりません");
   await saveStore(store);
   res.json({ data: { deleted: true } });
-});
+}));
 
 // 下書き生成（型と登録内容の組み立て。投稿・送信はしない）
-contentRouter.post("/drafts/generate", validateBody(generateDraftInputSchema), async (req, res) => {
+contentRouter.post("/drafts/generate", validateBody(generateDraftInputSchema), h(async (req, res) => {
   const store = await loadStore();
   const result = generateDraft(store, req.body, new Date());
   if (!result.draft) {
@@ -124,9 +135,9 @@ contentRouter.post("/drafts/generate", validateBody(generateDraftInputSchema), a
   store.drafts.push(draft);
   await saveStore(store);
   res.status(201).json({ data: draft });
-});
+}));
 
-contentRouter.patch("/drafts/:id", validateBody(draftPatchSchema), async (req, res) => {
+contentRouter.patch("/drafts/:id", validateBody(draftPatchSchema), h(async (req, res) => {
   const store = await loadStore();
   const draft = store.drafts.find((d) => d.id === req.params.id);
   if (!draft) return fail(res, 404, "NOT_FOUND", "下書きが見つかりません");
@@ -141,21 +152,21 @@ contentRouter.patch("/drafts/:id", validateBody(draftPatchSchema), async (req, r
   if (patch.reaction !== undefined) draft.reaction = patch.reaction;
   await saveStore(store);
   res.json({ data: draft });
-});
+}));
 
-contentRouter.delete("/drafts/:id", async (req, res) => {
+contentRouter.delete("/drafts/:id", h(async (req, res) => {
   const store = await loadStore();
   const before = store.drafts.length;
   store.drafts = store.drafts.filter((d) => d.id !== req.params.id);
   if (store.drafts.length === before) return fail(res, 404, "NOT_FOUND", "下書きが見つかりません");
   await saveStore(store);
   res.json({ data: { deleted: true } });
-});
+}));
 
-contentRouter.get("/calendar", async (req, res) => {
+contentRouter.get("/calendar", h(async (req, res) => {
   const store = await loadStore();
   const monthParam = typeof req.query.month === "string" ? req.query.month : todayKey().slice(0, 7);
   const [y, m] = monthParam.split("-").map(Number);
   if (!y || !m || m < 1 || m > 12) return fail(res, 400, "VALIDATION_ERROR", "month は YYYY-MM 形式にしてください");
   res.json({ data: { month: monthParam, weeks: buildMonthCalendar(y, m, store.drafts) } });
-});
+}));

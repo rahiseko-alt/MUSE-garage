@@ -17,7 +17,7 @@
 npm install && npm run setup && npm run dev
 ```
 
-そのあと、ブラウザで http://localhost:4003 を開きます。前提は Node.js 20以上です。APIキーや外部サービスは不要で、このフォルダだけで動きます。
+そのあと、起動ログに出るトークン付きURL（http://127.0.0.1:4007/?token=…）をブラウザで開きます。前提は Node.js 20以上です。APIキーや外部サービスは不要で、このフォルダだけで動きます。この道具は本人のPCの中だけで使うもので、待受は 127.0.0.1 のみ、APIはトークン認証つきです。URLから開くとトークンは画面に取り込まれ、以後はそのまま使えます。
 
 ## 入れ方
 
@@ -55,6 +55,9 @@ npm install && npm run setup && npm run dev
 
 ## データの扱い
 
+- 実行時データは server/data/store.json に保存され、Git管理の対象外です（.gitignore 済み）。初期データの正本は server/src/seed.json で、初回起動時はそこから作られます
+- 保存は一時ファイル経由の原子的な差し替えで、直前の内容は store.json.bak に残ります。データが壊れていたら、空にはせず store.corrupt-<日時>.json へ退避してエラーを出します
+- APIトークンは server/data/.token に自動で作られます（Git管理外）。環境変数 APP_TOKEN で指定もできます
 - 読むのは、このフォルダの中のデータ（server/data/store.json）だけです
 - 共有・メール送信・外部への送信はしません
 - 削除とキャンセルと辞退は、画面で確認を挟んでから実行します

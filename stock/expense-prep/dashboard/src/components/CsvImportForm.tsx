@@ -12,7 +12,7 @@ export function CsvImportForm({ onImported }: CsvImportFormProps) {
     event.preventDefault();
     try {
       const result = await api.importCsv(csvText);
-      setMessage(`${result.imported.length}件を取り込みました。見送り${result.skipped.length}件。`);
+      setMessage(`${result.imported.length}件を取り込みました。見送り${result.skipped.length}件（重複${result.duplicateCount}件）。${result.warnings.join(' ')}`);
       onImported();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '取込に失敗しました');

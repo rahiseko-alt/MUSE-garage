@@ -28,10 +28,15 @@ export interface SentMail {
 }
 
 export async function sendMail(settings: SmtpSettings, mail: OutgoingMail): Promise<SentMail> {
+  const secure = settings.port === 465;
+  // On non-465 ports, require STARTTLS so credentials are never sent in clear
+  // text. Set SMTP_REQUIRE_TLS=0 only for a local test server without TLS.
+  const requireTLS = !secure && process.env.SMTP_REQUIRE_TLS !== '0';
   const transporter = nodemailer.createTransport({
     host: settings.host,
     port: settings.port,
-    secure: settings.port === 465,
+    secure,
+    requireTLS,
     auth: { user: settings.user, pass: settings.password },
   });
   const info = await transporter.sendMail({

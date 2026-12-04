@@ -141,6 +141,19 @@ scheduleRouter.put('/bookings/:id', validateRequest(UpdateBookingSchema), async 
       res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: '終了時刻は開始時刻より後にしてください' } });
       return;
     }
+    // 更新でも、新規登録・確定時と同じ重複チェックを行う（確定済み同士の重なりを作らない）。
+    if (merged.status === 'confirmed') {
+      const conflicts = findConfirmedConflicts(merged, store.bookings);
+      if (conflicts.length > 0) {
+        res.status(409).json({
+          error: {
+            code: 'CONFLICT',
+            message: `すでに確定した予定と重なっています: ${conflicts.map((c) => `「${c.title}」（${c.counterpartName}）`).join('、')}`,
+          },
+        });
+        return;
+      }
+    }
     store.bookings[index] = merged;
     await saveStore(store);
     res.json({ data: merged });

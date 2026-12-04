@@ -23,13 +23,52 @@ const categories: Category[] = [
 
 const deductionKinds = Object.keys(deductionKindLabels) as DeductionKind[];
 
+
+// 起動URL（?token=...）からトークンを取り込み、以後は sessionStorage に保持する
+function captureTokenFromUrl(): void {
+  const params = new URLSearchParams(window.location.search);
+  const t = params.get("token");
+  if (t) {
+    sessionStorage.setItem("appToken", t);
+    params.delete("token");
+    const q = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + (q ? `?${q}` : ""),
+    );
+  }
+}
+captureTokenFromUrl();
+
+export function setAppToken(t: string): void {
+  sessionStorage.setItem("appToken", t);
+}
+
+function appToken(): string {
+  return sessionStorage.getItem("appToken") ?? "";
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers: {
+      "Content-Type": "application/json",
+      "x-app-token": appToken(),
+      ...(init?.headers ?? {}),
+    },
   });
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.error?.message ?? "エラーが発生しました");
+  if (!res.ok)
+    throw new ApiError(res.status, body?.error?.message ?? "エラーが発生しました");
   return body.data as T;
 }
 
@@ -39,6 +78,8 @@ export function App() {
   const [store, setStore] = useState<Store | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState("");
+  const [needsToken, setNeedsToken] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
 
   const reload = useCallback(async () => {
     try {
@@ -49,7 +90,9 @@ export function App() {
       setStore(s);
       setSummary(sum);
       setError("");
+      setNeedsToken(false);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setNeedsToken(true);
       setError(e instanceof Error ? e.message : "読み込みに失敗しました");
     }
   }, []);
@@ -57,6 +100,36 @@ export function App() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  if (needsToken) {
+    return (
+      <main className="mx-auto max-w-md p-6">
+        <h1 className="text-xl font-bold">トークンが必要です</h1>
+        <p className="mt-2 text-sm text-gray-600">
+          起動時に表示されたトークン付きURL（?token=...）で開くか、トークンを入力してください。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="トークン"
+          />
+          <button
+            type="button"
+            className="rounded bg-blue-700 px-4 py-2 text-white"
+            onClick={() => {
+              setAppToken(tokenInput.trim());
+              setNeedsToken(false);
+              void reload();
+            }}
+          >
+            保存して開く
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (!store || !summary) {
     return <p className="p-6 text-gray-600">{error || "読み込み中です…"}</p>;

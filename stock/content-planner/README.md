@@ -50,3 +50,9 @@ npm install && npm run setup && npm run dev
 - 保存は JSON ファイル（`server/data/store.json`）。APIキー不要で単体起動する
 - API の応答は、成功時 `{ data }`、失敗時 `{ error: { code, message, details } }`
 - 下書き作りは analyze、retrieve、gaps、synthesize、format の順のパイプラインで処理する
+
+## 安全とデータについて
+
+- この道具は localhost 専用です。サーバーは 127.0.0.1 でだけ待ち受け、外部のネットワークからは接続できません。
+- 起動すると、トークン付きのURL（`http://127.0.0.1:4006/?token=...`）が表示されます。画面はそのURLで開いてください。トークンは `server/data/.token` に保存され、APIの呼び出しに必要です。
+- 実行時データ（`server/data/store.json`）は Git の管理対象外です。初期データは `server/src/seed.ts` から作られます（見本データは `npm run setup` で投入）。保存のたびに直前の内容が `store.json.bak` に残り、データが壊れた場合は退避してエラーを出します（空データで上書きしません）。

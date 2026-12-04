@@ -30,10 +30,53 @@ export interface SmtpSettingsInput {
   host: string; port: number; user: string; password?: string; fromName: string; fromAddress: string;
 }
 
+// --- App token handling -------------------------------------------------
+// The server is local-only and every API call needs the app token. When the
+// page is opened with the token URL printed at server start, the token is
+// captured here, kept in sessionStorage, and removed from the address bar.
+const TOKEN_KEY = 'appToken';
+
+function captureTokenFromUrl(): void {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token');
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      params.delete('token');
+      const query = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
+    }
+  } catch { /* storage unavailable: the token form in App is the fallback */ }
+}
+captureTokenFromUrl();
+
+export function getToken(): string {
+  try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
+}
+
+export function setToken(token: string): void {
+  try { sessionStorage.setItem(TOKEN_KEY, token); } catch { /* ignore */ }
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...init });
+  const token = getToken();
+  const res = await fetch(path, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'x-app-token': token } : {}),
+    },
+    ...init,
+  });
   const json = (await res.json()) as { data: T; error?: { message: string } };
-  if (!res.ok) throw new Error(json.error?.message ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(json.error?.message ?? `HTTP ${res.status}`, res.status);
   return json.data;
 }
 

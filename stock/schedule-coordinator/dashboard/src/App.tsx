@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BookingDto, SettingsDto, SlotDto, WeekDataDto } from './lib/api.js';
-import { api } from './lib/api.js';
+import { api, AuthRequiredError, captureTokenFromUrl, downloadFile, hasToken, setToken } from './lib/api.js';
 import { BookingForm } from './components/BookingForm.js';
 import { BookingList } from './components/BookingList.js';
 import { GapPanel } from './components/GapPanel.js';
@@ -32,6 +32,8 @@ export function App() {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [needsToken, setNeedsToken] = useState(() => { captureTokenFromUrl(); return !hasToken(); });
+  const [tokenInput, setTokenInput] = useState('');
 
   const reload = useCallback(async () => {
     try {
@@ -47,6 +49,7 @@ export function App() {
       setSettings(st);
       setError('');
     } catch (err) {
+      if (err instanceof AuthRequiredError) { setNeedsToken(true); return; }
       setError(err instanceof Error ? err.message : '読み込みに失敗しました');
     } finally {
       setLoading(false);
@@ -63,6 +66,27 @@ export function App() {
       setError(err instanceof Error ? err.message : '操作に失敗しました');
     }
   };
+
+  if (needsToken) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 bg-gray-50 p-4">
+        <h1 className="text-2xl font-bold">日程調整</h1>
+        <form
+          className="space-y-3 rounded border bg-white p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setToken(tokenInput.trim());
+            setNeedsToken(false);
+            void reload();
+          }}
+        >
+          <p className="text-sm text-gray-600">この道具はトークン付きのURLで開きます。サーバーの起動ログに出るURLから開き直すか、トークンを入力してください。</p>
+          <label className="block text-sm">トークン<input className="mt-1 w-full rounded border p-2" onChange={(e) => setTokenInput(e.target.value)} value={tokenInput} /></label>
+          <button className="rounded bg-blue-600 px-4 py-2 text-white" type="submit">開く</button>
+        </form>
+      </div>
+    );
+  }
 
   if (loading) return <div className="p-4">読み込み中です</div>;
 
@@ -86,7 +110,7 @@ export function App() {
         <button type="button" className="rounded border bg-white px-2 py-1" onClick={() => setWeekStart(thisMonday())}>今週</button>
         <button type="button" className="rounded border bg-white px-2 py-1" onClick={() => setWeekStart(shiftDate(weekStart, 7))}>次の週</button>
         <span className="text-sm">{week?.week?.weekStart} 〜 {week?.week?.weekEnd}</span>
-        <a className="ml-auto rounded bg-gray-700 px-3 py-1 text-white" href="/api/schedule/export/csv">確定予定をCSVで出す（カレンダー取込用）</a>
+        <button type="button" className="ml-auto rounded bg-gray-700 px-3 py-1 text-white" onClick={() => void act(() => downloadFile('/api/schedule/export/csv', 'schedule.csv'))}>確定予定をCSVで出す（カレンダー取込用）</button>
       </div>
 
       {week?.week ? (

@@ -14,12 +14,27 @@ import {
   updateSettingsSchema,
   type Store,
 } from "@tax-prep-checker/shared";
-import { loadStore, saveStore } from "./store.js";
+import { dataDir, loadStore, saveStore } from "./store.js";
+import {
+  corsOptions,
+  hostGuard,
+  rateLimit,
+  requireAppToken,
+  resolveAppToken,
+} from "./security.js";
 
 const PORT = 4004;
 const app = express();
-app.use(cors());
+const appToken = resolveAppToken(dataDir);
+app.use(hostGuard);
+app.use(cors(corsOptions));
 app.use(express.json());
+app.use("/api", rateLimit());
+app.use("/api", requireAppToken(appToken));
+
+app.get("/api/health", (_req, res) => {
+  res.json({ data: { ok: true } });
+});
 
 let store: Store = loadStore();
 const persist = () => saveStore(store);
@@ -148,9 +163,12 @@ if (existsSync(dashboardDist)) {
 }
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  fail(res, 500, "INTERNAL_ERROR", err.message);
+  console.error(err);
+  fail(res, 500, "INTERNAL_ERROR", "サーバーでエラーが発生しました");
 });
 
-app.listen(PORT, () => {
-  console.log(`tax-prep-checker server: http://127.0.0.1:${PORT}`);
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(
+    `tax-prep-checker server: http://127.0.0.1:${PORT}/?token=${appToken}`,
+  );
 });

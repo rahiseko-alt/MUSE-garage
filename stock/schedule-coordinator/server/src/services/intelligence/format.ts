@@ -25,7 +25,9 @@ export function formatWeekView(
 }
 
 function csvCell(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  // CSVインジェクション対策: 数式として解釈されうる先頭文字には ' を付ける。
+  const text = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 // カレンダー取込用: 件名、開始、終了、相手

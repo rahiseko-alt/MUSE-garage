@@ -2,12 +2,27 @@ import cors from "cors";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataDir } from "./lib/store.js";
 import { contentRouter } from "./routes/content.js";
+import {
+  corsOptions,
+  hostGuard,
+  rateLimit,
+  requireAppToken,
+  resolveAppToken,
+} from "./security.js";
 
 const app = express();
-app.use(cors());
+const appToken = resolveAppToken(dataDir);
+app.use(hostGuard);
+app.use(cors(corsOptions));
 app.use(express.json());
 
+app.get("/api/health", (_req, res) => {
+  res.json({ data: { ok: true } });
+});
+app.use("/api", rateLimit());
+app.use("/api", requireAppToken(appToken));
 app.use("/api", contentRouter);
 
 app.use(
@@ -17,8 +32,13 @@ app.use(
     res: express.Response,
     _next: express.NextFunction,
   ) => {
+    console.error(err);
     res.status(500).json({
-      error: { code: "INTERNAL_ERROR", message: err.message, details: null },
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "サーバーでエラーが発生しました",
+        details: null,
+      },
     });
   },
 );
@@ -35,6 +55,8 @@ app.get("*", (_req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 4006);
-app.listen(port, () => {
-  console.log(`content-planner server listening on ${port}`);
+app.listen(port, "127.0.0.1", () => {
+  console.log(
+    `content-planner server: http://127.0.0.1:${port}/?token=${appToken}`,
+  );
 });

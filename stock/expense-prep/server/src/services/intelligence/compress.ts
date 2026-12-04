@@ -12,7 +12,7 @@ export function compressExpenses(expenses: Expense[]): CompressedSummary {
     const totals = new Map<string, number>();
     let total = 0;
     for (const expense of expenses) {
-      const amount = Math.floor(expense.amount);
+      const amount = Math.floor(expense.amount ?? 0);
       total += amount;
       totals.set(expense.category, (totals.get(expense.category) ?? 0) + amount);
     }

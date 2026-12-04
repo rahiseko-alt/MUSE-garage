@@ -1,4 +1,11 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -6,37 +13,69 @@ import {
   type CheckRecord,
   type StandardTerms,
 } from '@contract-checker/shared';
+import { seedStore, type StoreData } from '../seed.js';
 
-const dataDir = join(dirname(fileURLToPath(import.meta.url)), '../../data');
+export type { StoreData };
+
+// 実行時データの置き場所。テスト用に APP_DATA_DIR で差し替えられる。
+export const dataDir =
+  process.env.APP_DATA_DIR ??
+  join(dirname(fileURLToPath(import.meta.url)), '../../data');
 export const storePath = join(dataDir, 'store.json');
+const backupPath = join(dataDir, 'store.json.bak');
 
-export interface StoreData {
-  records: CheckRecord[];
-  standards: StandardTerms;
+function quarantineCorruptFile(): void {
+  // 壊れたファイルを store.corrupt-<日時>.json へ退避する（空データで上書きしない）
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  try {
+    renameSync(storePath, join(dataDir, `store.corrupt-${stamp}.json`));
+  } catch {
+    // 退避できなくても、呼び出し側でエラーを投げる
+  }
 }
 
-const emptyStore: StoreData = { records: [], standards: DEFAULT_STANDARD_TERMS };
-
 function readStore(): StoreData {
-  if (!existsSync(storePath)) return { ...emptyStore };
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(storePath, 'utf-8'));
-    if (parsed && typeof parsed === 'object') {
-      const obj = parsed as { records?: unknown; standards?: unknown };
-      return {
-        records: Array.isArray(obj.records) ? (obj.records as CheckRecord[]) : [],
-        standards: (obj.standards as StandardTerms | undefined) ?? DEFAULT_STANDARD_TERMS,
-      };
-    }
-    return { ...emptyStore };
-  } catch {
-    return { ...emptyStore }; // graceful degradation: return partial (empty) rather than crash
+  if (!existsSync(storePath)) {
+    // 初回起動: seed から実行時データを作る
+    const initial: StoreData = {
+      records: [],
+      standards: { ...seedStore.standards },
+    };
+    writeStore(initial);
+    return initial;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(storePath, 'utf-8'));
+  } catch {
+    quarantineCorruptFile();
+    throw new Error(
+      'データファイル（store.json）が壊れています。壊れたファイルは退避しました。内容を確認してください。',
+    );
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    quarantineCorruptFile();
+    throw new Error(
+      'データファイル（store.json）の形が正しくありません。壊れたファイルは退避しました。内容を確認してください。',
+    );
+  }
+  const obj = parsed as { records?: unknown; standards?: unknown };
+  return {
+    records: Array.isArray(obj.records) ? (obj.records as CheckRecord[]) : [],
+    standards: (obj.standards as StandardTerms | undefined) ?? DEFAULT_STANDARD_TERMS,
+  };
 }
 
 function writeStore(data: StoreData): void {
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(storePath, JSON.stringify(data, null, 2), 'utf-8');
+  // 直前の内容をバックアップに残す
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, backupPath);
+  }
+  // 一時ファイルへ書いてからリネームする（原子的な保存）
+  const tmpPath = join(dataDir, `store.json.tmp-${process.pid}`);
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  renameSync(tmpPath, storePath);
 }
 
 export function loadStore(): StoreData {

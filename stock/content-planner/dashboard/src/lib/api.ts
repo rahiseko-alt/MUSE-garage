@@ -26,13 +26,50 @@ export interface StateData {
   today: string;
 }
 
+// 起動URL（?token=...）からトークンを取り込み、以後は sessionStorage に保持する
+function captureTokenFromUrl(): void {
+  const params = new URLSearchParams(window.location.search);
+  const t = params.get("token");
+  if (t) {
+    sessionStorage.setItem("appToken", t);
+    params.delete("token");
+    const q = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + (q ? `?${q}` : ""),
+    );
+  }
+}
+captureTokenFromUrl();
+
+export function setAppToken(t: string): void {
+  sessionStorage.setItem("appToken", t);
+}
+
+function appToken(): string {
+  return sessionStorage.getItem("appToken") ?? "";
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers: {
+      "Content-Type": "application/json",
+      "x-app-token": appToken(),
+      ...(init?.headers ?? {}),
+    },
   });
   const json = (await res.json()) as { data?: T; error?: { message: string } };
-  if (!res.ok) throw new Error(json.error?.message ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, json.error?.message ?? `HTTP ${res.status}`);
   return json.data as T;
 }
 

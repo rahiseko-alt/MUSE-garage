@@ -40,6 +40,8 @@ export const ExtractedTermSchema = z.object({
   excerpt: z.string().nullable(),
   /** 数値で比べられる項目だけ入る指標（支払=日数、修正=回数） */
   metric: z.number().nullable(),
+  /** 書かれてはいるが内容が確定していない（別途協議・別途定める等）場合は true。「要確認」として扱う */
+  uncertain: z.boolean().optional().default(false),
 });
 export type ExtractedTerm = z.infer<typeof ExtractedTermSchema>;
 

@@ -67,11 +67,66 @@ export interface MessageDto {
   needsCheck: string[];
 }
 
+const TOKEN_KEY = 'appToken';
+
+/** URLの ?token= を取り込んで保持する。以後のAPI呼び出しはヘッダーで送る。 */
+export function captureTokenFromUrl(): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get('token');
+  if (fromUrl) {
+    sessionStorage.setItem(TOKEN_KEY, fromUrl);
+    window.history.replaceState({}, '', window.location.pathname);
+    return fromUrl;
+  }
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function getToken(): string | null {
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function hasToken(): boolean {
+  return Boolean(getToken());
+}
+
+export function setToken(token: string): void {
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('認証が必要です');
+    this.name = 'AuthRequiredError';
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { 'x-app-token': token } : {};
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(options?.headers ?? {}) },
+  });
   const body = await res.json() as { data?: T; error?: { message: string } };
+  if (res.status === 401) throw new AuthRequiredError();
   if (!res.ok || body.error) throw new Error(body.error?.message ?? '通信に失敗しました');
   return body.data as T;
+}
+
+/** CSVなどのファイルを、トークン付きで取得してダウンロードする。 */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const res = await fetch(path, { headers: authHeaders() });
+  if (res.status === 401) throw new AuthRequiredError();
+  if (!res.ok) throw new Error('ダウンロードに失敗しました');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export const api = {

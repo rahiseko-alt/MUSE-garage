@@ -4,7 +4,9 @@ import {
   CreateInvoiceSchema, CreatePaymentSchema, SendFollowUpSchema, UpdateInvoiceSchema,
   type FollowUpFormat, type FollowUpStage, type Invoice, type SendFollowUpInput,
 } from '@invoice-tailor/shared';
-import { loadInvoices, loadSettings, saveInvoices } from '../lib/store.js';
+import { loadInvoices, saveInvoices } from '../lib/store.js';
+import { loadFullSmtpSettings } from './settings.js';
+import { csvCell } from '../lib/csv.js';
 import { isEmailAddress, isSmtpConfigured, sendMail } from '../services/mail-sender.js';
 import { calculateMoney } from '../services/money-calculator.js';
 import { analyzeInvoice } from '../services/intelligence/invoice-analyzer.js';
@@ -54,12 +56,11 @@ invoicesRouter.get('/summary/monthly', (req: Request, res: Response) => {
 });
 
 invoicesRouter.get('/export/csv', (_req: Request, res: Response) => {
-  const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
   const rows = [['発行日', '支払期限', '取引先', '税抜金額', '消費税', '税込金額', '入金済み', '未収金額', '状態'].join(',')];
   for (const inv of loadInvoices()) {
     const money = calculateMoney(inv.lines);
     const a = analyzeInvoice(inv);
-    rows.push([inv.issueDate, inv.dueDate ?? '', inv.clientName, money.subtotal, money.taxTotal, money.total, a.paid, a.unpaid, a.status].map(esc).join(','));
+    rows.push([inv.issueDate, inv.dueDate ?? '', inv.clientName, money.subtotal, money.taxTotal, money.total, a.paid, a.unpaid, a.status].map(csvCell).join(','));
   }
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="invoices.csv"');
@@ -124,7 +125,7 @@ invoicesRouter.post('/:id/follow-up/send', validateRequest(SendFollowUpSchema), 
     return;
   }
 
-  const settings = loadSettings();
+  const settings = loadFullSmtpSettings();
   if (!isSmtpConfigured(settings)) {
     res.status(400).json({
       error: { code: 'SMTP_NOT_CONFIGURED', message: 'メール送信設定（SMTP）が未設定です。設定欄でSMTP情報を保存してから送信してください' },
@@ -133,6 +134,19 @@ invoicesRouter.post('/:id/follow-up/send', validateRequest(SendFollowUpSchema), 
   }
 
   const followUp = formatFollowUp(invoice, 'email', body.stage);
+
+  // Duplicate guard: the same stage to the same address is sent only once,
+  // unless the caller explicitly asks for a resend.
+  const alreadySent = (invoice.sendHistory ?? []).some(
+    (h) => h.format === 'email' && h.stage === followUp.stage && h.to === to,
+  );
+  if (alreadySent && !body.resend) {
+    res.status(409).json({
+      error: { code: 'ALREADY_SENT', message: 'この段階のフォローは送信済みです。再送する場合は再送指定を付けてください' },
+    });
+    return;
+  }
+
   const subject = followUp.subject ?? 'ご請求のご案内';
   let sent;
   try {
@@ -155,10 +169,16 @@ invoicesRouter.post('/:id/follow-up/send', validateRequest(SendFollowUpSchema), 
     ...(sent.messageId ? { messageId: sent.messageId } : {}),
     ...(sent.previewUrl ? { previewUrl: sent.previewUrl } : {}),
   };
-  invoice.sendHistory = [...(invoice.sendHistory ?? []), entry];
-  invoice.updatedAt = new Date().toISOString();
-  saveInvoices(invoices);
-  res.status(201).json({ data: enrich(invoice) });
+  // The send may have taken a while: reload the latest store and merge only
+  // the send history, so concurrent edits made during the send are not lost.
+  const freshInvoices = loadInvoices();
+  const freshIndex = freshInvoices.findIndex((i) => i.id === invoice.id);
+  if (freshIndex < 0) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } }); return; }
+  const fresh = freshInvoices[freshIndex];
+  fresh.sendHistory = [...(fresh.sendHistory ?? []), entry];
+  fresh.updatedAt = new Date().toISOString();
+  saveInvoices(freshInvoices);
+  res.status(201).json({ data: enrich(fresh) });
 });
 
 invoicesRouter.get('/:id/follow-up', (req: Request, res: Response) => {

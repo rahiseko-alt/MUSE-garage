@@ -21,7 +21,7 @@ const { title, clientName, missing, mismatches, standards} = input;
 const items: string[] = [];
 
 for (const key of missing) {
-items.push(`・${TERM_LABELS[key]}について、記載がありませんでした。ご条件を教えてください。`);
+items.push(`・${TERM_LABELS[key]}について、記載がないか、内容が確定していませんでした。ご条件を教えてください。`);
 }
 for (const m of mismatches) {
 items.push(`・${TERM_LABELS[m.key]}について、書面では「${m.contractValue}」となっていましたが、当方の標準は「${m.standardValue}」です。ご相談できますでしょうか。`);

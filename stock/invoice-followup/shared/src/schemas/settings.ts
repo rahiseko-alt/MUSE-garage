@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-// SMTP settings as stored on the server. The password is stored only here and
-// is never returned to the dashboard (see SmtpSettingsStatusSchema).
+// SMTP settings as used inside the server. The non-password fields are kept
+// in the store; the password is kept separately in server/data/mail-secret.json
+// and is never returned to the dashboard (see SmtpSettingsStatusSchema).
 export const SmtpSettingsSchema = z.object({
   host: z.string().min(1).max(200),
   port: z.number().int().min(1).max(65535),

@@ -1,9 +1,6 @@
 import type { BusinessProfile, Quote } from '@quote-maker/shared';
 import { calculateMoney } from '../money-calculator.js';
-
-function esc(v: string | number): string {
-  return `"${String(v).replaceAll('"', '""')}"`;
-}
+import { csvCell } from '../../lib/csv.js';
 
 // format: turn an ACCEPTED quote into a CSV that can be keyed into an invoice
 // (or imported by the invoice-followup product / accounting software).
@@ -31,5 +28,5 @@ export function formatInvoiceCsv(quote: Quote, profile: BusinessProfile | null):
     ['消費税計', String(money.taxTotal)],
     ['合計（税込）', String(money.total)],
   ];
-  return `\uFEFF${rows.map((r) => r.map(esc).join(',')).join('\n')}\n`;
+  return `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\n')}\n`;
 }

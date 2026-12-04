@@ -1,7 +1,9 @@
 import type { JournalEntry } from '@expense-tailor/shared';
 
 function csvCell(value: string | number): string {
-  const text = String(value);
+  let text = String(value);
+  // CSVインジェクション対策: 数式として解釈されうる先頭文字には ' を付ける。
+  if (typeof value === 'string' && /^[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
