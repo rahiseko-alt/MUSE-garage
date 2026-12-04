@@ -51,6 +51,12 @@ describe('app token authentication', () => {
     expect(res.status).toBe(200);
   });
 
+  it('rejects the token passed as a query parameter with 401', async () => {
+    // Tokens are never accepted in the URL (history / log leakage).
+    const res = await call('/api/documents?token=test-token-for-security-tests');
+    expect(res.status).toBe(401);
+  });
+
   it('keeps the health check open without a token', async () => {
     const res = await call('/api/health');
     expect(res.status).toBe(200);
@@ -73,5 +79,13 @@ describe('sanitizeCsvValue', () => {
   it('leaves ordinary values untouched', () => {
     expect(sanitizeCsvValue('家賃 11月分')).toBe('家賃 11月分');
     expect(sanitizeCsvValue(12000)).toBe('12000');
+  });
+
+  it('strips leading spaces and tabs before judging a cell', () => {
+    expect(sanitizeCsvValue('  =1+1')).toBe("'=1+1");
+    expect(sanitizeCsvValue('\t@cmd')).toBe("'@cmd");
+    expect(sanitizeCsvValue(' \t -2')).toBe("'-2");
+    // Ordinary values keep their leading whitespace.
+    expect(sanitizeCsvValue('  家賃 11月分')).toBe('  家賃 11月分');
   });
 });

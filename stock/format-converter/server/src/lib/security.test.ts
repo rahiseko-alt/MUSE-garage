@@ -51,6 +51,11 @@ describe('app token authentication', () => {
     expect(res.status).toBe(200);
   });
 
+  it('rejects the token passed as a query parameter with 401', async () => {
+    const res = await call('/api/rules?token=test-token-for-security-tests');
+    expect(res.status).toBe(401);
+  });
+
   it('keeps the health check open without a token', async () => {
     const res = await call('/api/health');
     expect(res.status).toBe(200);
@@ -68,6 +73,13 @@ describe('sanitizeCsvValue', () => {
     expect(sanitizeCsvValue('+SUM(A1:A2)')).toBe("'+SUM(A1:A2)");
     expect(sanitizeCsvValue('-2')).toBe("'-2");
     expect(sanitizeCsvValue('@cmd')).toBe("'@cmd");
+  });
+
+  it('strips leading spaces and tabs before judging formula-like cells', () => {
+    expect(sanitizeCsvValue(' =1+1')).toBe("'=1+1");
+    expect(sanitizeCsvValue('\t@cmd')).toBe("'@cmd");
+    expect(sanitizeCsvValue('  -2')).toBe("'-2");
+    expect(sanitizeCsvValue('  通常配送')).toBe('通常配送');
   });
 
   it('leaves ordinary values untouched', () => {

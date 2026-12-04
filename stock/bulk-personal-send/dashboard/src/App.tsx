@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ApiError, api, getToken, setToken,
+  ApiError, api, setToken,
   type PlanResult, type Recipient, type StoreData,
 } from './lib/api.js';
 
@@ -88,7 +88,7 @@ export function App() {
   };
 
   const resetSample = async () => {
-    if (!window.confirm('見本データに戻します。今のデータは置き換わります。よろしいですか？')) return;
+    if (!window.confirm('見本データに戻します。今のデータはバックアップとして残ってから置き換わります。よろしいですか？')) return;
     setError('');
     try {
       await api.reset();
@@ -188,7 +188,7 @@ export function App() {
   if (tokenRequired) return (
     <div className="mx-auto max-w-xl p-8">
       <h1 className="mb-2 text-xl font-bold">個別一括送信の準備</h1>
-      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示されたURL（?token= の後に続く文字列）から開くか、下にトークンを入力してください。</p>
+      <p className="mb-4 text-sm text-gray-600">サーバー起動時にコンソールへ表示された「ログイン用トークン」を下に入力してください。</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setToken(tokenInput.trim()); setLoading(true); void reload(); }}>
         <input className="w-96 rounded border px-2 py-1" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />
         <button className="rounded bg-blue-600 px-4 py-1 text-white" type="submit">開く</button>
@@ -298,7 +298,9 @@ export function App() {
               ? <div className="mt-3 rounded bg-green-100 px-4 py-2 font-bold text-green-800">準備完了: 全員分がそろい、確認も済んでいます。チェックリストを見ながら、送信はご自身で行ってください。</div>
               : <div className="mt-3 rounded bg-amber-50 px-4 py-2 text-sm text-amber-800">まだ準備は完了していません。要確認を直し、全員分を確認済みにすると「準備完了」になります。</div>}
             <div className="mt-3 text-sm">
-              <a className="text-blue-600 underline" href={'/api/export/checklist.csv?token=' + getToken()}>送信チェックリストCSVをダウンロード</a>
+              <button className="text-blue-600 underline" onClick={() => {
+                void api.downloadChecklistCsv().catch(() => setError('チェックリストのダウンロードに失敗しました'));
+              }}>送信チェックリストCSVをダウンロード</button>
             </div>
 
             <table className="mt-4 w-full text-sm">

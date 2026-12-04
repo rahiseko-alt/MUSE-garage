@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -38,11 +38,18 @@ describe('store safety', () => {
     expect(bak.files).toEqual(['a.pdf']);
   });
 
+  it('restricts the data directory to 0700 and store files to 0600', () => {
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(storePath).mode & 0o777).toBe(0o600);
+    expect(statSync(`${storePath}.bak`).mode & 0o777).toBe(0o600);
+  });
+
   it('quarantines a corrupt store and throws instead of returning empty data', () => {
     writeFileSync(storePath, '{ this is not json', 'utf-8');
     expect(() => loadStore()).toThrow();
     expect(existsSync(storePath)).toBe(false);
     const quarantined = readdirSync(dir).filter((f) => f.startsWith('store.corrupt-'));
     expect(quarantined.length).toBe(1);
+    expect(statSync(join(dir, quarantined[0])).mode & 0o777).toBe(0o600);
   });
 });

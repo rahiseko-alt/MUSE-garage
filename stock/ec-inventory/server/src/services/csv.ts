@@ -2,9 +2,10 @@ import type { CsvField, MallSetting, Product } from "@ec-inventory/shared";
 import { mallStock } from "./allocation.js";
 import { mallPrice } from "./pricing.js";
 
-// CSVインジェクション対策: 先頭が = + - @ のセルは ' を付ける。
+// CSVインジェクション対策: 先頭の空白・タブを取り除いてから判定し、
+// = + - @ で始まるセルは ' を付ける（先頭に空白を置く手口も防ぐ）。
 export function csvCell(value: string): string {
-  let v = value;
+  let v = value.replace(/^[ \t]+/, "");
   if (/^[=+\-@]/.test(v)) {
     v = `'${v}`;
   }

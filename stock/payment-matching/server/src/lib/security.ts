@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { CorsOptions } from 'cors';
@@ -23,8 +23,12 @@ export function getAppToken(): string {
     }
   } catch { /* fall through and generate a fresh token */ }
   const token = randomBytes(24).toString('hex');
-  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  // The data directory holds customer data: owner-only access, enforced
+  // with an explicit chmod because mkdir's mode is masked by the umask.
+  try { chmodSync(dataDir, 0o700); } catch { /* filesystems without modes */ }
   writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf-8', mode: 0o600 });
+  try { chmodSync(tokenPath, 0o600); } catch { /* filesystems without modes */ }
   cachedToken = token;
   return token;
 }
@@ -85,11 +89,10 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// Every /api route except the health check needs the app token, either in the
-// x-app-token header or (for plain download links) the token query parameter.
+// Every /api route except the health check needs the app token in the
+// x-app-token header. Query parameters are never accepted: a token in a URL
+// leaks through browser history, logs and screen sharing.
 export function requireToken(req: Request, res: Response, next: NextFunction): void {
-  const header = req.header('x-app-token');
-  const query = typeof req.query.token === 'string' ? req.query.token : undefined;
-  if (tokenMatches(header) || tokenMatches(query)) { next(); return; }
+  if (tokenMatches(req.header('x-app-token'))) { next(); return; }
   res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'アプリトークンが必要です' } });
 }

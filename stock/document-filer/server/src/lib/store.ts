@@ -1,9 +1,10 @@
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  copyFileSync, existsSync, readFileSync, renameSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { FilingRule, LedgerEntry } from '@document-filer/shared';
 import { dataDir } from './paths.js';
+import { chmodPrivateFile, ensurePrivateDir, writePrivateFile } from './file-perms.js';
 
 export const storePath = join(dataDir, 'store.json');
 // seed は版管理する。動かしている間の store は実行時データで、版管理しない。
@@ -53,6 +54,7 @@ function readStore(): StoreData {
     const quarantinePath = join(dataDir, `store.corrupt-${stamp}.json`);
     try {
       renameSync(storePath, quarantinePath);
+      chmodPrivateFile(quarantinePath);
     } catch (err) {
       console.error('[store] failed to quarantine corrupt store:', err);
     }
@@ -63,12 +65,17 @@ function readStore(): StoreData {
 
 // 原子的な保存: 直前の内容を store.json.bak に残し、一時ファイルに書いてから
 // リネームで差し替える。途中で止まっても半端なファイルが残らない。
+// データ置き場はフォルダ 0700、ファイルは 0600 に権限を絞る。
 function writeStore(data: StoreData): void {
-  mkdirSync(dataDir, { recursive: true });
-  if (existsSync(storePath)) copyFileSync(storePath, `${storePath}.bak`);
+  ensurePrivateDir(dataDir);
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, `${storePath}.bak`);
+    chmodPrivateFile(`${storePath}.bak`);
+  }
   const tmpPath = join(dataDir, `store.json.tmp-${process.pid}-${Date.now()}`);
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  writePrivateFile(tmpPath, JSON.stringify(data, null, 2));
   renameSync(tmpPath, storePath);
+  chmodPrivateFile(storePath);
 }
 
 export function loadStore(): StoreData {

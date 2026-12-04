@@ -29,8 +29,12 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4011);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  // ローカル専用: ループバックアドレスだけに待ち受け、トークン付きURLを表示する。
+  // ローカル専用: ループバックアドレスだけに待ち受ける。トークンはURLには
+  // 含めず（履歴やログに残るため）、起動ログにトークンそのものを表示する。
+  // 利用者はブラウザで http://127.0.0.1:<ポート> を開き、画面の入力欄に
+  // このトークンを入れる。
   app.listen(port, '127.0.0.1', () => {
-    console.log('document-filer server on http://127.0.0.1:' + String(port) + '/?token=' + getAppToken());
+    console.log('document-filer server on http://127.0.0.1:' + String(port));
+    console.log('ログイン用トークン: ' + getAppToken());
   });
 }

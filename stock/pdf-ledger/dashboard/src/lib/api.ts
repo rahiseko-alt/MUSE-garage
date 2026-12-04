@@ -55,24 +55,11 @@ export interface Settings {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The user
+// types the token printed in the server startup log into the form in App;
+// it is kept in sessionStorage and sent as the x-app-token header. Tokens
+// are never passed through the URL (URLs leak into history and logs).
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -125,7 +112,22 @@ export const api = {
   remove: (id: string) => request<{ ok: boolean }>(`/api/documents/${id}`, { method: 'DELETE' }),
   getSettings: () => request<Settings>('/api/settings'),
   updateSettings: (body: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(body) }),
-  journalCsvUrl: (id: string) => `/api/documents/${id}/journal.csv?token=${encodeURIComponent(getToken())}`,
+  // The CSV download also sends the token in the header, never in the URL:
+  // fetch the content and save it through a temporary Blob link.
+  downloadJournalCsv: async (id: string): Promise<void> => {
+    const token = getToken();
+    const res = await fetch(`/api/documents/${id}/journal.csv`, {
+      headers: { ...(token ? { 'x-app-token': token } : {}) },
+    });
+    if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `journal-${id}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  },
 };
 
 export const yen = (n: number | null): string => (n === null ? '―' : `${n.toLocaleString('ja-JP')}円`);

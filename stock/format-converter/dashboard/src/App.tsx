@@ -49,8 +49,8 @@ export function App() {
       <div className="mx-auto max-w-md p-8">
         <h1 className="mb-2 text-xl font-bold">形式変換</h1>
         <p className="mb-4 text-sm text-slate-600">
-          この道具はアプリトークンが必要です。サーバー起動時に表示されたトークン付きURLから開くか、
-          下にトークンを貼り付けてください（トークンはサーバーの server/data/.token にあります）。
+          この道具はアプリトークンが必要です。サーバー起動時にコンソールへ表示された「ログイン用トークン」を、
+          下に貼り付けてください（トークンはサーバーの server/data/.token にも保存されています）。
         </p>
         <div className="flex gap-2">
           <input

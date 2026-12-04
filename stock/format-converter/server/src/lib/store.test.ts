@@ -1,5 +1,5 @@
 import {
-  existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync,
+  existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,6 +30,14 @@ describe('store safety', () => {
     const files = readdirSync(dir);
     expect(files.some((f) => f.startsWith('store.corrupt-'))).toBe(true);
     expect(files).not.toContain('store.json');
+  });
+
+  it('restricts the store file to 0600 and the data folder to 0700', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fc-store-'));
+    const { loadStore, storePath } = await importStore(dir);
+    loadStore();
+    expect(statSync(storePath).mode & 0o777).toBe(0o600);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
   });
 
   it('keeps the previous content in store.json.bak on save', async () => {

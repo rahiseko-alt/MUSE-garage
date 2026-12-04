@@ -28,3 +28,11 @@ export const LEGAL_FORMS = [
 
 // 分割入金の組み合わせ探索の上限回数（多すぎる入力でも止まらないように）。
 export const SUBSET_SEARCH_BUDGET = 100_000;
+
+// 読み込むCSVのデータ行数の上限。超えたら明確なエラーにして、
+// ファイルを分けて読み込んでもらう。
+export const MAX_CSV_ROWS = 5_000;
+
+// 照合全体の時間予算（ミリ秒）。予算を超えた分は自動で確定せず、
+// 「要確認（時間切れ）」として出す。
+export const MATCHING_TIME_BUDGET_MS = 10_000;

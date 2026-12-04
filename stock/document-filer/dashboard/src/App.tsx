@@ -114,7 +114,7 @@ export function App() {
   if (tokenRequired) return (
     <div className="mx-auto max-w-xl p-8">
       <h1 className="mb-2 text-xl font-bold">書類の仕分け・台帳</h1>
-      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示されたURL（?token= の後に続く文字列）から開くか、下にトークンを入力してください。</p>
+      <p className="mb-4 text-sm text-gray-600">サーバー起動時のログに表示された「ログイン用トークン」を、下に入力してください。</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setToken(tokenInput.trim()); setLoading(true); void reload(); }}>
         <input className="flex-1 rounded border px-3 py-2" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />
         <button className="rounded bg-blue-600 px-4 py-2 text-white" type="submit">開く</button>
@@ -240,7 +240,7 @@ export function App() {
                 ))}
               </tbody>
             </table>
-            <a className="mt-3 inline-block rounded border px-3 py-1.5 text-sm" href={api.ledgerCsvUrl()}>台帳をCSVで出す</a>
+            <button type="button" className="mt-3 inline-block rounded border px-3 py-1.5 text-sm" onClick={() => { void api.downloadLedgerCsv(); }}>台帳をCSVで出す</button>
           </>
         )}
       </section>

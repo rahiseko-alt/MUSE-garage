@@ -6,7 +6,7 @@ import {
 } from '@payment-matching/shared';
 import { loadStore, resetStoreToSeed, saveStore } from '../lib/store.js';
 import { csvCell } from '../lib/csv.js';
-import { parseBankCsv, parseReceivablesCsv } from '../services/csv-import.js';
+import { CsvRowLimitError, parseBankCsv, parseReceivablesCsv } from '../services/csv-import.js';
 import { runMatching } from '../services/matcher.js';
 import { normalizeName } from '../services/normalize.js';
 import { validateRequest } from '../middleware/error-handler.js';
@@ -17,7 +17,14 @@ matchingRouter.get('/data', (_req: Request, res: Response) => {
   res.json({ data: loadStore() });
 });
 
-matchingRouter.post('/data/reset', (_req: Request, res: Response) => {
+// 初期化は取り消せない操作なので、明示的な確認フラグ（confirm: true）が
+// 無いリクエストは断る。実行時は現在のデータを store.backup-<日時>.json に
+// 残してから初期化する（store.ts の resetStoreToSeed）。
+matchingRouter.post('/data/reset', (req: Request, res: Response) => {
+  if ((req.body as { confirm?: unknown } | undefined)?.confirm !== true) {
+    res.status(400).json({ error: { code: 'CONFIRMATION_REQUIRED', message: '初期化には確認（confirm: true）が必要です' } });
+    return;
+  }
   const seeded = resetStoreToSeed();
   if (!seeded) {
     res.status(500).json({ error: { code: 'NO_SEED', message: '見本データがありません' } });
@@ -28,7 +35,16 @@ matchingRouter.post('/data/reset', (_req: Request, res: Response) => {
 
 matchingRouter.post('/import/bank', validateRequest(ImportCsvSchema), (req: Request, res: Response) => {
   const { csv } = req.body as { csv: string };
-  const result = parseBankCsv(csv);
+  let result;
+  try {
+    result = parseBankCsv(csv);
+  } catch (err) {
+    if (err instanceof CsvRowLimitError) {
+      res.status(400).json({ error: { code: 'CSV_ROW_LIMIT', message: err.message } });
+      return;
+    }
+    throw err;
+  }
   const store = loadStore();
   store.bankEntries = result.entries;
   saveStore(store);
@@ -37,7 +53,16 @@ matchingRouter.post('/import/bank', validateRequest(ImportCsvSchema), (req: Requ
 
 matchingRouter.post('/import/receivables', validateRequest(ImportCsvSchema), (req: Request, res: Response) => {
   const { csv } = req.body as { csv: string };
-  const result = parseReceivablesCsv(csv);
+  let result;
+  try {
+    result = parseReceivablesCsv(csv);
+  } catch (err) {
+    if (err instanceof CsvRowLimitError) {
+      res.status(400).json({ error: { code: 'CSV_ROW_LIMIT', message: err.message } });
+      return;
+    }
+    throw err;
+  }
   const store = loadStore();
   store.receivables = result.receivables;
   saveStore(store);

@@ -7,7 +7,7 @@ import type {
   StockHistoryEntry,
   StockWarning,
 } from "@ec-inventory/shared";
-import { ApiError, api, bootstrapToken, downloadCsv, saveToken } from "./lib/api.js";
+import { ApiError, api, downloadCsv, saveToken } from "./lib/api.js";
 
 interface PreviewRow {
   productId: string;
@@ -60,7 +60,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    bootstrapToken();
     void load();
   }, [load]);
 
@@ -76,7 +75,7 @@ export default function App() {
       <div className="mx-auto max-w-md p-8">
         <h1 className="text-xl font-bold mb-4">EC在庫・価格の一元管理</h1>
         <p className="text-sm text-slate-600 mb-4">
-          トークンが必要です。サーバー起動時に表示されたURL（?token=…）から開くか、下にトークンを貼ってください。
+          トークンが必要です。サーバー起動時にコンソールへ表示された「ログイン用トークン」を、下に貼ってください。
         </p>
         <div className="flex gap-2">
           <input className={inputCls} value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />

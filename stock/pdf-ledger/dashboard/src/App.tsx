@@ -14,8 +14,8 @@ function TokenGate({ onDone }: { onDone: () => void }) {
     <div className="max-w-md mx-auto mt-16 bg-white rounded shadow p-6">
       <h1 className="text-lg font-bold mb-2">PDF明細の転記・仕訳化</h1>
       <p className="text-sm text-gray-600 mb-4">
-        この道具はローカル専用で、アプリトークンが必要です。サーバー起動時に表示される
-        トークン付きURLから開くか、トークンを貼り付けてください。
+        この道具はローカル専用で、アプリトークンが必要です。サーバー起動時のログに表示された
+        「ログイン用トークン」を貼り付けてください。
       </p>
       <input className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} placeholder="アプリトークン" />
       <button
@@ -314,7 +314,7 @@ export function App() {
                   書式: {selected.formatName ?? '―'} / 全{selected.lines.length}行 / 要確認 {needsCheck}件。
                   仕訳CSVには要確認の行は入りません。先に「直す」で確かめてください。
                 </p>
-                <a className={`${buttonClass} inline-block mb-3`} href={api.journalCsvUrl(selected.id)}>仕訳CSVをダウンロード</a>
+                <button type="button" className={`${buttonClass} inline-block mb-3`} onClick={() => { void api.downloadJournalCsv(selected.id); }}>仕訳CSVをダウンロード</button>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
                     <thead>

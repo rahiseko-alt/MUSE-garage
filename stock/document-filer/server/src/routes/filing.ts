@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -9,25 +9,24 @@ import {
 import { loadStore, resetStoreToSeed, saveStore } from '../lib/store.js';
 import { csvCell } from '../lib/csv.js';
 import { validateRequest } from '../middleware/error-handler.js';
-import { buildPlan, ensureDataDirs, executePlan, filedDir, inboxDir, listInboxFiles } from '../services/filer.js';
+import { buildPlan, ensureDataDirs, executePlan, inboxDir, listInboxFiles } from '../services/filer.js';
 
 export const filingRouter = Router();
 
 // 見本ファイルの置き場所（製品フォルダの samples/）。
 const samplesDir = join(dirname(fileURLToPath(import.meta.url)), '../../../samples');
 
-function restoreSamples(): void {
+// 見本ファイルを受け取りフォルダへ補う。初期化で実書類を消すことは
+// 決してしない: フォルダの中身は一切削除せず、同名のファイルが既に
+// ある見本は上書きせずに飛ばす。
+function placeSamples(): void {
   ensureDataDirs();
-  // 受け取りフォルダと保存フォルダを空にして、見本を入れ直す。
-  for (const dir of [inboxDir, filedDir]) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      rmSync(join(dir, entry.name), { recursive: true, force: true });
-    }
-  }
-  if (existsSync(samplesDir)) {
-    for (const entry of readdirSync(samplesDir, { withFileTypes: true })) {
-      if (entry.isFile()) copyFileSync(join(samplesDir, entry.name), join(inboxDir, entry.name));
-    }
+  if (!existsSync(samplesDir)) return;
+  for (const entry of readdirSync(samplesDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const dest = join(inboxDir, entry.name);
+    if (existsSync(dest)) continue;
+    copyFileSync(join(samplesDir, entry.name), dest);
   }
 }
 
@@ -36,13 +35,15 @@ filingRouter.get('/data', (_req, res) => {
   res.json({ data: { rules: store.rules, ledger: store.ledger, inboxFiles: listInboxFiles() } });
 });
 
+// 初期化の対象は台帳と規則（store）だけ。受け取りフォルダ・保存フォルダ
+// の中のファイルには一切触らない。
 filingRouter.post('/data/reset', (_req, res) => {
   const seeded = resetStoreToSeed();
   if (!seeded) {
     res.status(500).json({ error: { code: 'NO_SEED', message: '見本データがありません' } });
     return;
   }
-  restoreSamples();
+  placeSamples();
   res.json({ data: { rules: seeded.rules, ledger: seeded.ledger, inboxFiles: listInboxFiles() } });
 });
 
@@ -54,11 +55,13 @@ filingRouter.get('/preview', (_req, res) => {
 filingRouter.post('/execute', validateRequest(ExecuteRequestSchema), (req, res) => {
   const store = loadStore();
   const { files } = req.body as { files: string[] };
-  const { result, ledger } = executePlan(store.rules, files);
-  if (ledger.length > 0) {
-    store.ledger = [...ledger, ...store.ledger];
-    saveStore(store);
-  }
+  // ファイルの移動と台帳の保存は一体の処理にする。台帳の保存に失敗した
+  // 場合は、executePlan 側で移動したファイルを元へ戻してエラーになる。
+  const { result } = executePlan(store.rules, files, (entries) => {
+    const fresh = loadStore();
+    fresh.ledger = [...entries, ...fresh.ledger];
+    saveStore(fresh);
+  });
   res.json({ data: result });
 });
 

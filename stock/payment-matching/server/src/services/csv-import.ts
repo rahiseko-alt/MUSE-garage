@@ -80,8 +80,21 @@ function pickColumn(rows: string[][], headerIndex: number, candidates: string[])
 
 import {
   BANK_AMOUNT_HEADERS, BANK_DATE_HEADERS, BANK_NAME_HEADERS, CLIENT_HEADERS,
-  DUE_HEADERS, INVOICE_NO_HEADERS, NOTE_HEADERS, RECEIVABLE_AMOUNT_HEADERS,
+  DUE_HEADERS, INVOICE_NO_HEADERS, MAX_CSV_ROWS, NOTE_HEADERS, RECEIVABLE_AMOUNT_HEADERS,
 } from '../config.js';
+
+// データ行数が上限を超えたCSVは、黙って一部だけ読むようなことはせず、
+// 明確なエラーにする。
+export class CsvRowLimitError extends Error {
+  constructor() {
+    super(`CSVの行数が上限（${MAX_CSV_ROWS}行）を超えています。ファイルを分けて読み込んでください`);
+    this.name = 'CsvRowLimitError';
+  }
+}
+
+function assertRowLimit(totalRows: number, start: number): void {
+  if (totalRows - start > MAX_CSV_ROWS) throw new CsvRowLimitError();
+}
 
 export interface SkippedRow { row: number; reason: string }
 export interface BankImportResult { entries: BankEntry[]; skipped: SkippedRow[] }
@@ -102,6 +115,7 @@ export function parseBankCsv(text: string): BankImportResult {
     amountCol = header.map.amount;
     dateCol = pickColumn(rows, header.index, BANK_DATE_HEADERS) ?? 0;
   }
+  assertRowLimit(rows.length, start);
   for (let i = start; i < rows.length; i += 1) {
     const r = rows[i];
     const date = parseDate(r[dateCol] ?? '');
@@ -133,6 +147,7 @@ export function parseReceivablesCsv(text: string): ReceivableImportResult {
     noCol = pickColumn(rows, header.index, INVOICE_NO_HEADERS);
     noteCol = pickColumn(rows, header.index, NOTE_HEADERS);
   }
+  assertRowLimit(rows.length, start);
   for (let i = start; i < rows.length; i += 1) {
     const r = rows[i];
     const clientName = (r[clientCol] ?? '').trim();

@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { CorsOptions } from 'cors';
 import { dataDir } from './paths.js';
+import { chmodPrivateFile, ensurePrivateDir, writePrivateFile } from './file-perms.js';
 
 // アプリトークンで /api を守る。優先順位は、環境変数 APP_TOKEN（テストや
 // 運用で使う）、次に server/data/.token（初回起動時に自動生成し、
@@ -19,6 +20,8 @@ export function getAppToken(): string {
     if (existsSync(tokenPath)) {
       const saved = readFileSync(tokenPath, 'utf-8').trim();
       if (saved) {
+        // 既存のトークンファイルも、権限が緩ければ締め直す。
+        chmodPrivateFile(tokenPath);
         cachedToken = saved;
         return saved;
       }
@@ -27,8 +30,8 @@ export function getAppToken(): string {
     // 読めなかったら新しいトークンを作る。
   }
   const token = randomBytes(24).toString('hex');
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf-8', mode: 0o600 });
+  ensurePrivateDir(dataDir);
+  writePrivateFile(tokenPath, `${token}\n`);
   cachedToken = token;
   return token;
 }
@@ -95,12 +98,11 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// ヘルスチェック以外の /api はトークンが要る。ヘッダー x-app-token か、
-// ダウンロードリンク用に token クエリでも受け付ける。
+// ヘルスチェック以外の /api はトークンが要る。受け付けるのは
+// x-app-token ヘッダーだけ。URLのクエリパラメータは、ブラウザ履歴や
+// ログに残って漏れる恐れがあるため受け付けない。
 export function requireToken(req: Request, res: Response, next: NextFunction): void {
-  const header = req.header('x-app-token');
-  const query = typeof req.query.token === 'string' ? req.query.token : undefined;
-  if (tokenMatches(header) || tokenMatches(query)) {
+  if (tokenMatches(req.header('x-app-token'))) {
     next();
     return;
   }

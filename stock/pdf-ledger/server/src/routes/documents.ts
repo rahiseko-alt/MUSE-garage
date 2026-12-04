@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { lineUpdateSchema, type DocumentSummary, type LedgerDocument } from '@pdf-ledger/shared';
 import { loadDocuments, loadSettings, saveDocuments, uploadsDir } from '../lib/store.js';
+import { ensurePrivateDir, writePrivateFile } from '../lib/file-perms.js';
 import { validateRequest } from '../middleware/error-handler.js';
-import { extractPdfText } from '../services/pdf-text.js';
+import { parsePdfWithLimits, PdfParseError } from '../services/pdf-parse.js';
 import { parseStatement, evaluateLine } from '../services/statement-parser.js';
 import { buildJournalCsv } from '../services/journal-csv.js';
 
@@ -60,13 +61,15 @@ documentsRouter.post('/', upload.single('file'), async (req: Request, res: Respo
       return;
     }
     activeParses += 1;
+    const id = randomUUID();
+    const storedFile = `${id}.pdf`;
+    const storedPath = join(uploadsDir, storedFile);
     try {
-      const id = randomUUID();
-      mkdirSync(uploadsDir, { recursive: true });
-      const storedFile = `${id}.pdf`;
-      writeFileSync(join(uploadsDir, storedFile), file.buffer);
+      // 保存するファイルは権限 0600 を明示する（置き場のフォルダは 0700）。
+      ensurePrivateDir(uploadsDir);
+      writePrivateFile(storedPath, file.buffer);
 
-      const extracted = await extractPdfText(new Uint8Array(file.buffer));
+      const extracted = await parsePdfWithLimits(new Uint8Array(file.buffer));
       const settings = loadSettings();
       // A scanned-image PDF has no text layer. Report that plainly instead
       // of inventing rows.
@@ -86,6 +89,16 @@ documentsRouter.post('/', upload.single('file'), async (req: Request, res: Respo
       documents.push(doc);
       saveDocuments(documents);
       res.status(201).json({ data: doc });
+    } catch (err) {
+      // 解析に失敗したアップロードファイルは残さない。
+      if (existsSync(storedPath)) {
+        try { unlinkSync(storedPath); } catch (unlinkErr) { console.error('[documents] failed to remove failed upload:', unlinkErr); }
+      }
+      if (err instanceof PdfParseError) {
+        res.status(err.status).json({ error: { code: err.code, message: err.message } });
+        return;
+      }
+      throw err;
     } finally {
       activeParses -= 1;
     }

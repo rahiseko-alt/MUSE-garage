@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { CorsOptions } from 'cors';
@@ -8,6 +8,18 @@ import { dataDir } from './paths.js';
 const tokenPath = join(dataDir, '.token');
 
 let cachedToken: string | null = null;
+
+// Runtime data is private to the local user: the data directory is 0700 and
+// the files in it are 0600, enforced with chmod after creation because
+// mkdir/write modes only apply to newly created entries.
+export function ensureDataDir(): void {
+  mkdirSync(dataDir, { recursive: true });
+  try { chmodSync(dataDir, 0o700); } catch { /* best effort on exotic filesystems */ }
+}
+
+export function restrictFile(path: string): void {
+  try { chmodSync(path, 0o600); } catch { /* best effort on exotic filesystems */ }
+}
 
 // The app token guards every /api route. Priority: the APP_TOKEN environment
 // variable (used by tests and deployments), then server/data/.token, which is
@@ -19,12 +31,17 @@ export function getAppToken(): string {
   try {
     if (existsSync(tokenPath)) {
       const saved = readFileSync(tokenPath, 'utf-8').trim();
-      if (saved) { cachedToken = saved; return saved; }
+      if (saved) {
+        restrictFile(tokenPath);
+        cachedToken = saved;
+        return saved;
+      }
     }
   } catch { /* fall through and generate a fresh token */ }
   const token = randomBytes(24).toString('hex');
-  mkdirSync(dataDir, { recursive: true });
+  ensureDataDir();
   writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf-8', mode: 0o600 });
+  restrictFile(tokenPath);
   cachedToken = token;
   return token;
 }
@@ -85,11 +102,10 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// Every /api route except the health check needs the app token, either in the
-// x-app-token header or (for plain download links) the token query parameter.
+// Every /api route except the health check needs the app token in the
+// x-app-token header. The token is never accepted as a query parameter, so
+// it cannot leak through URLs, browser history, or server logs.
 export function requireToken(req: Request, res: Response, next: NextFunction): void {
-  const header = req.header('x-app-token');
-  const query = typeof req.query.token === 'string' ? req.query.token : undefined;
-  if (tokenMatches(header) || tokenMatches(query)) { next(); return; }
+  if (tokenMatches(req.header('x-app-token'))) { next(); return; }
   res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'アプリトークンが必要です' } });
 }

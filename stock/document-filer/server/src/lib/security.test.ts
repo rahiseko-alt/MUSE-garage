@@ -55,9 +55,10 @@ describe('app token authentication', () => {
     expect(res.status).toBe(200);
   });
 
-  it('accepts the token as a query parameter for download links', async () => {
+  it('rejects the token passed as a query parameter with 401', async () => {
+    // URLにトークンを含める方式は廃止した。クエリでは認証できない。
     const res = await call('/api/ledger/csv?token=' + TEST_TOKEN);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 
   it('keeps the health check open without a token', async () => {
@@ -79,5 +80,13 @@ describe('csv injection guard', () => {
     expect(sanitizeCsvValue('@cmd')).toBe("'@cmd");
     expect(sanitizeCsvValue('通常の名前')).toBe('通常の名前');
     expect(sanitizeCsvValue(88000)).toBe('88000');
+  });
+
+  it('strips leading spaces and tabs before judging a cell', () => {
+    expect(sanitizeCsvValue('  =1+1')).toBe("'=1+1");
+    expect(sanitizeCsvValue('\t@cmd')).toBe("'@cmd");
+    expect(sanitizeCsvValue(' \t -2')).toBe("'-2");
+    // 数式で始まらないセルの先頭空白は、そのまま残す。
+    expect(sanitizeCsvValue('  通常の名前')).toBe('  通常の名前');
   });
 });

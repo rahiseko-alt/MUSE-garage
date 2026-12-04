@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmount, parseBankCsv, parseCsv, parseDate, parseReceivablesCsv } from './csv-import.js';
+import { CsvRowLimitError, parseAmount, parseBankCsv, parseCsv, parseDate, parseReceivablesCsv } from './csv-import.js';
+import { MAX_CSV_ROWS } from '../config.js';
 
 describe('parseCsv', () => {
   it('handles quoted fields with commas and CRLF', () => {
@@ -70,5 +71,25 @@ describe('parseReceivablesCsv', () => {
     );
     expect(receivables).toHaveLength(0);
     expect(skipped).toHaveLength(1);
+  });
+});
+
+describe('CSV row limit', () => {
+  it('rejects a bank CSV with more data rows than the limit', () => {
+    const lines = ['日付,名前,金額'];
+    for (let i = 0; i < MAX_CSV_ROWS + 1; i += 1) lines.push('2026-12-01,タナカ商店,1000');
+    expect(() => parseBankCsv(lines.join('\n'))).toThrow(CsvRowLimitError);
+  });
+
+  it('rejects a receivables CSV with more data rows than the limit', () => {
+    const lines = ['取引先名,請求金額,期限'];
+    for (let i = 0; i < MAX_CSV_ROWS + 1; i += 1) lines.push('タナカ商店,1000,2026-12-10');
+    expect(() => parseReceivablesCsv(lines.join('\n'))).toThrow(CsvRowLimitError);
+  });
+
+  it('accepts a CSV exactly at the limit', () => {
+    const lines = ['日付,名前,金額'];
+    for (let i = 0; i < MAX_CSV_ROWS; i += 1) lines.push('2026-12-01,タナカ商店,1000');
+    expect(parseBankCsv(lines.join('\n')).entries).toHaveLength(MAX_CSV_ROWS);
   });
 });

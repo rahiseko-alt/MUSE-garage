@@ -27,8 +27,11 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4008);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  // Local-only: listen on the loopback address and print the token URL.
+  // Local-only: listen on the loopback address. The token itself is printed
+  // (never inside a URL, where it would leak through history and logs); the
+  // user types it into the token form the dashboard shows.
   app.listen(port, '127.0.0.1', () => {
-    console.log('payment-matching server on http://127.0.0.1:' + String(port) + '/?token=' + getAppToken());
+    console.log('payment-matching server on http://127.0.0.1:' + String(port));
+    console.log('ログイン用トークン: ' + getAppToken());
   });
 }

@@ -1,5 +1,10 @@
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isPlainFileName, isSafeRelativePath, resolveInside, sanitizeNameComponent } from './path-safety.js';
+import {
+  isPlainFileName, isSafeRelativePath, resolveInside, resolveRealInside, sanitizeNameComponent,
+} from './path-safety.js';
 
 describe('isSafeRelativePath', () => {
   it('accepts ordinary relative paths', () => {
@@ -29,6 +34,38 @@ describe('resolveInside', () => {
   it('returns null for paths escaping the base directory', () => {
     expect(resolveInside('/base', '../secret')).toBeNull();
     expect(resolveInside('/base', '/etc/passwd')).toBeNull();
+  });
+});
+
+describe('resolveRealInside', () => {
+  it('resolves ordinary paths, including ones that do not exist yet', () => {
+    const base = mkdtempSync(join(tmpdir(), 'document-filer-realpath-'));
+    const resolved = resolveRealInside(base, '2026-12/請求書/a.pdf');
+    expect(resolved).not.toBeNull();
+    expect(resolved!.endsWith(join('2026-12', '請求書', 'a.pdf'))).toBe(true);
+  });
+
+  it('returns null when a symlink inside the base points outside', () => {
+    const root = mkdtempSync(join(tmpdir(), 'document-filer-realpath-link-'));
+    const base = join(root, 'base');
+    const outside = join(root, 'outside');
+    mkdirSync(base, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, 'secret.pdf'), 'secret', 'utf-8');
+    symlinkSync(outside, join(base, 'linkdir'), 'dir');
+    // 文字列の上では base の中でも、実パスでは外を指す。
+    expect(resolveRealInside(base, 'linkdir/secret.pdf')).toBeNull();
+    expect(resolveRealInside(base, 'plain.pdf')).not.toBeNull();
+  });
+
+  it('returns null when the target file itself is a symlink to outside', () => {
+    const root = mkdtempSync(join(tmpdir(), 'document-filer-realpath-file-'));
+    const base = join(root, 'base');
+    mkdirSync(base, { recursive: true });
+    const outsideFile = join(root, 'outside.pdf');
+    writeFileSync(outsideFile, 'secret', 'utf-8');
+    symlinkSync(outsideFile, join(base, 'linked.pdf'), 'file');
+    expect(resolveRealInside(base, 'linked.pdf')).toBeNull();
   });
 });
 

@@ -29,9 +29,11 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4009);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  // Local-only: listen on the loopback address and print the token URL.
+  // Local-only: listen on the loopback address. The token itself is printed
+  // (never a token URL: URLs leak into browser history and logs). The user
+  // opens http://127.0.0.1:<port> and types this token into the form.
   app.listen(port, '127.0.0.1', () => {
-    const tokenUrl = 'http://127.0.0.1:' + String(port) + '/?token=' + getAppToken();
-    console.log('pdf-ledger server on ' + tokenUrl);
+    console.log('pdf-ledger server on http://127.0.0.1:' + String(port));
+    console.log('ログイン用トークン: ' + getAppToken());
   });
 }

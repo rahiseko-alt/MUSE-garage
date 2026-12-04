@@ -96,3 +96,22 @@ describe('runMatching', () => {
     expect(extra?.reason).toContain('余っています');
   });
 });
+
+describe('runMatching time budget', () => {
+  it('sends split-payment candidates to review (時間切れ) when the budget is exhausted', () => {
+    const r = receivable('合同会社みなとこうぼう', 110000);
+    const e1 = entry('ミナトコウボウ', 60000);
+    const e2 = entry('ミナト コウボウ', 50000);
+    const result = runMatching([e1, e2], [r], [], { timeBudgetMs: 0 });
+    expect(result.receivables[0].status).toBe('review');
+    expect(result.receivables[0].reason).toContain('時間切れ');
+  });
+
+  it('still matches split payments with a generous budget', () => {
+    const r = receivable('合同会社みなとこうぼう', 110000);
+    const e1 = entry('ミナトコウボウ', 60000);
+    const e2 = entry('ミナト コウボウ', 50000);
+    const result = runMatching([e1, e2], [r], [], { timeBudgetMs: 60_000 });
+    expect(result.receivables[0].status).toBe('matched');
+  });
+});

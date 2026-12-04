@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -110,5 +112,40 @@ describe('executePlan', () => {
     const { result } = executePlan(DEFAULT_RULES, ['../seed.json']);
     expect(result.movedCount).toBe(0);
     expect(result.results[0].reason).toContain('ファイル名が不正です');
+  });
+
+  it('does not touch a symlink in the inbox that points outside', () => {
+    const outsidePath = join(dir, 'outside-target.pdf');
+    writeFileSync(outsidePath, 'secret', 'utf-8');
+    symlinkSync(outsidePath, join(inboxDir, '請求書_そとむき_20261203.pdf'), 'file');
+    const [planned] = buildPlan(DEFAULT_RULES, ['請求書_そとむき_20261203.pdf']);
+    expect(planned.status).toBe('review');
+    expect(planned.reason).toContain('シンボリックリンク');
+    const { result } = executePlan(DEFAULT_RULES, ['請求書_そとむき_20261203.pdf']);
+    expect(result.movedCount).toBe(0);
+    expect(readFileSync(outsidePath, 'utf-8')).toBe('secret');
+  });
+
+  it('rolls the file back when saving the ledger fails', () => {
+    putInbox('領収書_まきもどし_2026-12-02.pdf');
+    expect(() => executePlan(DEFAULT_RULES, ['領収書_まきもどし_2026-12-02.pdf'], () => {
+      throw new Error('save failed');
+    })).toThrow('save failed');
+    // 移動したファイルは元の場所へ戻り、仕分け先には残らない。
+    expect(existsSync(join(inboxDir, '領収書_まきもどし_2026-12-02.pdf'))).toBe(true);
+    expect(existsSync(join(filedDir, '2026-12', '領収書', '2026-12-02_まきもどし_領収書.pdf'))).toBe(false);
+  });
+});
+
+describe('buildPlan with symlinked destination folder', () => {
+  it('marks review when a destination folder is a symlink pointing outside', () => {
+    const outsideDir = join(dir, 'filed-outside');
+    mkdirSync(outsideDir, { recursive: true });
+    const linkParent = join(filedDir, '2027-01');
+    mkdirSync(linkParent, { recursive: true });
+    symlinkSync(outsideDir, join(linkParent, '請求書'), 'dir');
+    const [item] = buildPlan(DEFAULT_RULES, ['請求書_株式会社アオゾラショウテン_20270115.pdf']);
+    expect(item.status).toBe('review');
+    expect(item.reason).toContain('外を指しています');
   });
 });
