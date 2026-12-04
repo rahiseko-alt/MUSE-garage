@@ -1,0 +1,36 @@
+import express from 'express';
+import cors from 'cors';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { filingRouter } from './routes/filing.js';
+import { errorHandler, notFound } from './middleware/error-handler.js';
+import { corsOptions, getAppToken, hostCheck, rateLimit, requireToken } from './lib/security.js';
+import { ensureDataDirs } from './services/filer.js';
+
+ensureDataDirs();
+
+export const app = express();
+app.use(hostCheck);
+app.use(express.json({ limit: '4mb' }));
+app.use(cors(corsOptions));
+// ヘルスチェックだけはトークンなしで開く。それ以外の /api はトークンが要る。
+app.get('/api/health', (_req, res) => { res.json({ data: { ok: true } }); });
+app.use('/api', rateLimit, requireToken);
+app.use('/api', filingRouter);
+app.use('/api', notFound);
+
+const dashboardDist = join(dirname(fileURLToPath(import.meta.url)), '../../dashboard/dist');
+if (existsSync(dashboardDist)) {
+  app.use(express.static(dashboardDist));
+  app.get('*', (_req, res) => { res.sendFile(join(dashboardDist, 'index.html')); });
+}
+app.use(errorHandler);
+
+const port = Number(process.env.PORT ?? 4011);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // ローカル専用: ループバックアドレスだけに待ち受け、トークン付きURLを表示する。
+  app.listen(port, '127.0.0.1', () => {
+    console.log('document-filer server on http://127.0.0.1:' + String(port) + '/?token=' + getAppToken());
+  });
+}
