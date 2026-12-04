@@ -14,10 +14,17 @@ export interface LedgerEntry {
   executedAt: string;
 }
 
+export interface RecoveryNotice {
+  fileName: string;
+  message: string;
+}
+
 export interface StoreData {
   rules: FilingRule[];
   ledger: LedgerEntry[];
   inboxFiles: string[];
+  // 起動時の復旧で「要確認」になった分（前回の中断した仕分けの分）。
+  recoveryNotices?: RecoveryNotice[];
 }
 
 export interface PlanItem {

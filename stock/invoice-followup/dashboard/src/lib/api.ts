@@ -20,6 +20,7 @@ export interface MonthlySummary { month: string; count: number; issuedTotal: num
 export interface FollowUp { stage: string; format: string; subject?: string; body: string; }
 export interface SendHistoryEntry {
   id: string; sentAt: string; stage: string; format: 'email'; to: string; subject: string;
+  status?: 'sending' | 'sent';
   messageId?: string; previewUrl?: string;
 }
 export interface SmtpSettingsStatus {
@@ -31,24 +32,11 @@ export interface SmtpSettingsInput {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The
+// token is printed at server start; the user pastes it into the token form
+// once, it is kept in sessionStorage, and it is sent only as the
+// x-app-token header. It is never put in a URL.
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -80,7 +68,27 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json.data;
 }
 
+// CSV export goes through fetch with the token header (not a token URL),
+// then saves the returned blob as a file download.
+async function downloadCsv(): Promise<void> {
+  const token = getToken();
+  const res = await fetch('/api/invoices/export/csv', {
+    headers: { ...(token ? { 'x-app-token': token } : {}) },
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'invoices.csv';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
+  exportCsv: () => downloadCsv(),
   list: () => request<EnrichedInvoice[]>('/api/invoices'),
   summary: () => request<MonthlySummary>('/api/invoices/summary/monthly'),
   create: (body: unknown) => request<EnrichedInvoice>('/api/invoices', { method: 'POST', body: JSON.stringify(body) }),

@@ -40,24 +40,11 @@ export interface BusinessProfile {
 }
 
 // --- App token handling -------------------------------------------------
-// The server is local-only and every API call needs the app token. When the
-// page is opened with the token URL printed at server start, the token is
-// captured here, kept in sessionStorage, and removed from the address bar.
+// The server is local-only and every API call needs the app token. The token
+// is printed at server start; the user pastes it into the form in App, and it
+// is kept in sessionStorage and sent as the x-app-token header. Tokens are
+// never passed in a URL.
 const TOKEN_KEY = 'appToken';
-
-function captureTokenFromUrl(): void {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    if (token) {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      params.delete('token');
-      const query = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
-    }
-  } catch { /* storage unavailable: the token form in App is the fallback */ }
-}
-captureTokenFromUrl();
 
 export function getToken(): string {
   try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -100,4 +87,19 @@ export const api = {
   getProfile: () => request<BusinessProfile | null>('/api/profile'),
   updateProfile: (body: BusinessProfile) => request<BusinessProfile>('/api/profile', { method: 'PUT', body: JSON.stringify(body) }),
 };
+// Downloads a file with the token in the header (never in the URL) and saves
+// it through a Blob, so no credential ever appears in a link.
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(path, { headers: { ...(token ? { 'x-app-token': token } : {}) } });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const yen = (n: number): string => `${n.toLocaleString('ja-JP')}円`;

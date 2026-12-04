@@ -102,6 +102,7 @@ export const FollowUpPanel: FC<FollowUpPanelProps> = ({ invoice, onSent }) => {
               {' '}・<span>{stageLabel(h.stage)}</span>
               {' '}・<span>{h.to}</span>
               {' '}・<span>{h.subject}</span>
+              {h.status === 'sending' && <> ・<span>送信中</span></>}
               {h.previewUrl && <> ・<a className="text-blue-600 underline" href={h.previewUrl} target="_blank" rel="noreferrer">プレビュー</a></>}
             </li>
           ))}

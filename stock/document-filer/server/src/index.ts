@@ -7,8 +7,23 @@ import { filingRouter } from './routes/filing.js';
 import { errorHandler, notFound } from './middleware/error-handler.js';
 import { corsOptions, getAppToken, hostCheck, rateLimit, requireToken } from './lib/security.js';
 import { ensureDataDirs } from './services/filer.js';
+import { recoverInterruptedFiling } from './services/recovery.js';
 
 ensureDataDirs();
+
+// 前回の仕分けが途中で強制終了していたら、ジャーナル（実行記録）と
+// 実際のファイル・台帳を照合して復旧する。要確認の分はログに出し、
+// 画面の /api/data でも知らせる。
+try {
+  const recovery = recoverInterruptedFiling();
+  if (recovery.hadJournal) {
+    console.log(
+      `[recovery] 前回の仕分けの復旧を行いました（台帳へ記録し直し ${recovery.recovered.length} 件、要確認 ${recovery.notices.length} 件）`,
+    );
+  }
+} catch (err) {
+  console.error('[recovery] 前回の仕分けの復旧に失敗しました:', err);
+}
 
 export const app = express();
 app.use(hostCheck);

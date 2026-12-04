@@ -14,7 +14,10 @@ export const FollowUpSchema = z.object({
 });
 export type FollowUp = z.infer<typeof FollowUpSchema>;
 
-// One recorded email send, kept on the invoice as its send history.
+// One recorded email send, kept on the invoice as its send history. An entry
+// starts with status 'sending' (written before the mail goes out, as the
+// duplicate-send lock) and is replaced by 'sent' once the send completes.
+// Entries saved before this field existed have no status and count as sent.
 export const SendHistoryEntrySchema = z.object({
   id: z.string(),
   sentAt: z.string(),
@@ -22,6 +25,7 @@ export const SendHistoryEntrySchema = z.object({
   format: z.literal('email'),
   to: z.string(),
   subject: z.string(),
+  status: z.enum(['sending', 'sent']).optional(),
   messageId: z.string().optional(),
   previewUrl: z.string().optional(),
 });

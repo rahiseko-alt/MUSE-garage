@@ -6,3 +6,4 @@ server/data/store.corrupt-*.json
 server/data/store.json.tmp-*
 server/data/.token
 server/data/mail-secret.json
+server/data/mail-secret.key

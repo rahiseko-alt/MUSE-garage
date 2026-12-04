@@ -12,6 +12,7 @@ import { chmodPrivateFile, ensurePrivateDir } from '../lib/file-perms.js';
 import {
   isPlainFileName, realpathOf, resolveInside, sanitizeNameComponent,
 } from './path-safety.js';
+import { clearJournal, writeJournal, type JournalMove } from './journal.js';
 
 export const inboxDir = join(dataDir, INBOX_DIR_NAME);
 export const filedDir = join(dataDir, FILED_DIR_NAME);
@@ -223,6 +224,10 @@ export function executePlan(
   const ledger: LedgerEntry[] = [];
   const moves: MovedFile[] = [];
   const executedAt = new Date().toISOString();
+  // 強制終了時の復旧用ジャーナル。移動を始める前に行き先を書いておき、
+  // 移動と台帳保存がすべて終わったら消す（recovery.ts が起動時に照合する）。
+  const journalMoves: JournalMove[] = [];
+  let journalStarted = false;
 
   for (const fileName of requested) {
     if (!isPlainFileName(fileName)) {
@@ -265,6 +270,13 @@ export function executePlan(
       results.push({ fileName, moved: false, reason: '仕分け先が保存フォルダの外を指しています' });
       continue;
     }
+    const destination = `${item.destinationFolder}/${item.newName}`;
+    // このファイルの移動を始める前に、計画をジャーナルへ書く。
+    journalMoves.push({
+      fileName, from: src, to: dest, newName: item.newName, destination, executedAt,
+    });
+    writeJournal(journalMoves);
+    journalStarted = true;
     try {
       moveFileExclusive(src, dest);
     } catch (err) {
@@ -279,7 +291,6 @@ export function executePlan(
       continue;
     }
     moves.push({ from: src, to: dest });
-    const destination = `${item.destinationFolder}/${item.newName}`;
     ledger.push({
       id: randomUUID(), originalName: fileName, newName: item.newName, destination, executedAt,
     });
@@ -290,11 +301,15 @@ export function executePlan(
     try {
       saveLedger(ledger);
     } catch (err) {
-      // 台帳に残せない移動は無かったことにする。
+      // 台帳に残せない移動は無かったことにする。巻き戻しまで終われば
+      // 状態は元どおりなので、ジャーナルも消してよい。
       rollbackMoves(moves);
+      if (journalStarted) clearJournal();
       throw err;
     }
   }
+  // 移動と台帳保存がすべて終わったので、ジャーナルは消す。
+  if (journalStarted) clearJournal();
 
   return {
     result: {

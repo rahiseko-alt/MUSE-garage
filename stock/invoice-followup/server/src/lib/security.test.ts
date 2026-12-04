@@ -51,6 +51,11 @@ describe('app token authentication', () => {
     expect(res.status).toBe(200);
   });
 
+  it('rejects the token when it is passed in the URL query', async () => {
+    const res = await call('/api/invoices?token=test-token-for-security-tests');
+    expect(res.status).toBe(401);
+  });
+
   it('keeps the health check open without a token', async () => {
     const res = await call('/api/health');
     expect(res.status).toBe(200);

@@ -29,5 +29,6 @@ app.use(errorHandler);
 
 // 本人のPCの中だけで使う。待受は 127.0.0.1 のみ。
 app.listen(port, '127.0.0.1', () => {
-  console.log(`schedule-coordinator server listening on http://127.0.0.1:${port}/?token=${token}`);
+  console.log(`schedule-coordinator server listening on http://127.0.0.1:${port}`);
+  console.log(`ログイン用トークン: ${token}`);
 });

@@ -141,6 +141,16 @@ export function App() {
 
       {notice && <div className="mb-4 rounded bg-green-50 px-4 py-2 text-sm text-green-800">{notice}</div>}
       {error && <div className="mb-4 rounded bg-red-50 px-4 py-2 text-sm text-red-800">{error}</div>}
+      {(data?.recoveryNotices ?? []).length > 0 && (
+        <div className="mb-4 rounded bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          <p className="font-medium">前回の仕分けが途中で止まっていたため、起動時に復旧しました。次のファイルは要確認です。</p>
+          <ul className="mt-1 list-disc pl-5">
+            {(data?.recoveryNotices ?? []).map((n) => (
+              <li key={n.fileName}>{n.fileName}: {n.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <section className="mb-8">
         <h2 className="mb-2 text-lg font-semibold">仕分けのプレビュー（受け取りフォルダ: {plan.length}件、実行できます: {readyCount}件、要確認: {reviewCount}件）</h2>

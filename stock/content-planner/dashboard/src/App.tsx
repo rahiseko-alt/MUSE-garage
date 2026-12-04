@@ -36,7 +36,7 @@ export function App() {
       <main className="mx-auto max-w-md p-6">
         <h1 className="text-xl font-bold">トークンが必要です</h1>
         <p className="mt-2 text-sm text-gray-600">
-          起動時に表示されたトークン付きURL（?token=...）で開くか、トークンを入力してください。
+          起動時に表示された「ログイン用トークン」を入力してください。
         </p>
         <div className="mt-4 flex gap-2">
           <input

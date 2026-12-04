@@ -1,6 +1,6 @@
 import { useEffect, useState, type FC } from 'react';
 import type { BusinessProfile, EnrichedQuote, MonthlySummary } from './lib/api.js';
-import { ApiError, api, getToken, setToken, yen } from './lib/api.js';
+import { ApiError, api, downloadFile, setToken, yen } from './lib/api.js';
 import { StatusBadge } from './components/StatusBadge.js';
 import { SummaryCards } from './components/SummaryCards.js';
 import { ProfilePanel } from './components/ProfilePanel.js';
@@ -34,7 +34,7 @@ export const App: FC = () => {
   if (tokenRequired) return (
     <main className="p-6">
       <h1 className="mb-2 text-xl font-bold">アプリトークンが必要です</h1>
-      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示されたURL（?token= の後に続く文字列）から開くか、下にトークンを入力してください。</p>
+      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示された「ログイン用トークン」を、下に入力してください。</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setToken(tokenInput.trim()); setLoading(true); void reload(); }}>
         <input className="w-96 rounded border px-2 py-1" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />
         <button type="submit" className="rounded bg-blue-600 px-3 py-1 text-white">開く</button>
@@ -55,7 +55,7 @@ export const App: FC = () => {
       <header>
         <h1 className="text-2xl font-bold">見積作成</h1>
         <p className="text-sm text-gray-600">個人事業主向け業務改善システム。金額の端数は切り捨てです。この画面から外部へ送信はしません。</p>
-        <a className="text-blue-600 underline" href={`/api/quotes/export/csv?token=${getToken()}`}>CSV出力（見積の一覧）</a>
+        <button type="button" className="text-blue-600 underline" onClick={() => { void downloadFile('/api/quotes/export/csv', 'quotes.csv'); }}>CSV出力（見積の一覧）</button>
       </header>
       <SummaryCards summary={summary} />
       <ProfilePanel onSaved={() => { void reload(); }} />
@@ -84,7 +84,7 @@ export const App: FC = () => {
                   </>
                 )}
                 {q.analysis.status === 'ACCEPTED' && (
-                  <a className="rounded bg-blue-600 px-2 py-1 text-sm text-white" href={`/api/quotes/${q.id}/export/invoice-csv?token=${getToken()}`}>請求用CSV</a>
+                  <button type="button" className="rounded bg-blue-600 px-2 py-1 text-sm text-white" onClick={() => { void downloadFile(`/api/quotes/${q.id}/export/invoice-csv`, 'quote-for-invoice.csv'); }}>請求用CSV</button>
                 )}
                 <button type="button" className="text-sm text-red-600 underline" onClick={() => { void remove(q); }}>削除</button>
               </li>
