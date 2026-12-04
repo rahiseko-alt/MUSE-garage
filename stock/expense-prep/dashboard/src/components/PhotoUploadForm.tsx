@@ -37,7 +37,7 @@ export function PhotoUploadForm({ onUploaded }: PhotoUploadFormProps) {
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {result ? (
         <div className="rounded bg-blue-50 p-2 text-sm">
-          <p>登録しました。日付: {result.expense.date}、金額: {result.expense.amount.toLocaleString()}円、支払先: {result.expense.payee || '（取れませんでした）'}、科目: {result.expense.category}</p>
+          <p>登録しました。日付: {result.expense.date ?? '未入力（要確認）'}、金額: {result.expense.amount === null ? '未入力（要確認）' : `${result.expense.amount.toLocaleString()}円`}、支払先: {result.expense.payee || '（取れませんでした）'}、科目: {result.expense.category}</p>
           {result.gaps.length > 0 ? <p className="text-red-700">確認が必要です: {result.gaps.map((g) => g.message).join('、')}</p> : null}
         </div>
       ) : null}

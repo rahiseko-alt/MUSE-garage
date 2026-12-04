@@ -1,6 +1,6 @@
 import { useEffect, useState, type FC } from 'react';
 import type { EnrichedInvoice, MonthlySummary } from './lib/api.js';
-import { api, yen } from './lib/api.js';
+import { ApiError, api, getToken, setToken, yen } from './lib/api.js';
 import { StatusBadge } from './components/StatusBadge.js';
 import { SummaryCards } from './components/SummaryCards.js';
 import { InvoiceForm } from './components/InvoiceForm.js';
@@ -14,17 +14,33 @@ export const App: FC = () => {
   const [selected, setSelected] = useState<EnrichedInvoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [tokenRequired, setTokenRequired] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
 
   const reload = async (): Promise<void> => {
     try {
       const [list, sum] = await Promise.all([api.list(), api.summary()]);
       setInvoices(list); setSummary(sum);
+      setTokenRequired(false);
       setSelected((prev) => list.find((i) => i.id === prev?.id) ?? list[0] ?? null);
-    } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setTokenRequired(true);
+      else setError((e as Error).message);
+    } finally { setLoading(false); }
   };
   useEffect(() => { void reload(); }, []);
 
   if (loading) return <main className="p-6">読み込んでいます。</main>;
+  if (tokenRequired) return (
+    <main className="p-6">
+      <h1 className="mb-2 text-xl font-bold">アプリトークンが必要です</h1>
+      <p className="mb-4 text-sm text-gray-600">サーバー起動時に表示されたURL（?token= の後に続く文字列）から開くか、下にトークンを入力してください。</p>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setToken(tokenInput.trim()); setLoading(true); void reload(); }}>
+        <input className="w-96 rounded border px-2 py-1" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="トークン" />
+        <button type="submit" className="rounded bg-blue-600 px-3 py-1 text-white">開く</button>
+      </form>
+    </main>
+  );
   if (error) return <main className="p-6 text-red-600">エラー: {error}</main>;
 
   return (
@@ -32,7 +48,7 @@ export const App: FC = () => {
       <header>
         <h1 className="text-2xl font-bold">請求と入金の自動フォロー</h1>
         <p className="text-sm text-gray-600">個人事業主向け業務改善システム 第1号。金額の端数は切り捨てです。</p>
-        <a className="text-blue-600 underline" href="/api/invoices/export/csv">CSV出力（会計ソフト取込用）</a>
+        <a className="text-blue-600 underline" href={`/api/invoices/export/csv?token=${getToken()}`}>CSV出力（会計ソフト取込用）</a>
       </header>
       <SummaryCards summary={summary} />
       <MailSettingsPanel />

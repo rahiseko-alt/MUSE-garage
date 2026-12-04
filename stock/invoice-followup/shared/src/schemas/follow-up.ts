@@ -28,9 +28,11 @@ export const SendHistoryEntrySchema = z.object({
 export type SendHistoryEntry = z.infer<typeof SendHistoryEntrySchema>;
 
 // Send request. Only email can actually be sent; the LINE format stays
-// copy-only because there is no official-account integration.
+// copy-only because there is no official-account integration. A repeat send
+// of the same stage to the same address is refused unless resend is set.
 export const SendFollowUpSchema = z.object({
   format: z.literal('email').default('email'),
   stage: FollowUpStageSchema.optional(),
+  resend: z.boolean().optional(),
 });
 export type SendFollowUpInput = z.infer<typeof SendFollowUpSchema>;

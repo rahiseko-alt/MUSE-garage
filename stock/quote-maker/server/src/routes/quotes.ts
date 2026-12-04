@@ -5,6 +5,7 @@ import {
   type Quote, type RespondQuoteInput,
 } from '@quote-maker/shared';
 import { loadProfile, loadQuotes, saveQuotes } from '../lib/store.js';
+import { csvCell } from '../lib/csv.js';
 import { calculateMoney } from '../services/money-calculator.js';
 import { summarizeMonthly } from '../services/monthly-summary.js';
 import { analyzeQuote } from '../services/intelligence/quote-analyzer.js';
@@ -50,12 +51,11 @@ quotesRouter.get('/summary/monthly', (req: Request, res: Response) => {
 });
 
 quotesRouter.get('/export/csv', (_req: Request, res: Response) => {
-  const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
   const rows = [['発行日', '有効期限', '取引先', 'タイトル', '税抜金額', '消費税', '税込金額', '状態'].join(',')];
   for (const q of loadQuotes()) {
     const money = calculateMoney(q.lines);
     const a = analyzeQuote(q);
-    rows.push([q.issueDate, q.validUntil ?? '', q.clientName, q.title, money.subtotal, money.taxTotal, money.total, a.status].map(esc).join(','));
+    rows.push([q.issueDate, q.validUntil ?? '', q.clientName, q.title, money.subtotal, money.taxTotal, money.total, a.status].map(csvCell).join(','));
   }
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="quotes.csv"');

@@ -24,10 +24,10 @@ export function detectGaps(expense: Expense, today = new Date()): Gap[] {
     if (!expense.payee || expense.payee.trim() === '') {
       gaps.push({ expenseId: expense.id, message: GAP_MESSAGES.NO_PAYEE, type: 'NO_PAYEE' });
     }
-    if (expense.amount <= 0) {
+    if (expense.amount === null || expense.amount <= 0) {
       gaps.push({ expenseId: expense.id, message: GAP_MESSAGES.AMOUNT_INVALID, type: 'AMOUNT_INVALID' });
     }
-    if (expense.date > todayString(today)) {
+    if (expense.date && expense.date > todayString(today)) {
       gaps.push({ expenseId: expense.id, message: GAP_MESSAGES.FUTURE_DATE, type: 'FUTURE_DATE' });
     }
     if (expense.category === '未分類') {

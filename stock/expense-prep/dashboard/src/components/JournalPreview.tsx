@@ -1,3 +1,4 @@
+import { downloadFile } from '../lib/api.js';
 import type { JournalViewDto } from '../lib/api.js';
 
 export interface JournalPreviewProps {
@@ -19,7 +20,7 @@ export function JournalPreview({ error, journal, loading }: JournalPreviewProps)
           <tr key={entry.expenseId}><td className="p-2">{entry.date}</td><td className="p-2">{entry.description}</td><td className="p-2">{entry.debitAccount}</td><td className="p-2 text-right">{entry.debitAmount.toLocaleString()}円</td><td className="p-2">{entry.creditAccount}</td><td className="p-2 text-right">{entry.creditAmount.toLocaleString()}円</td></tr>
         ))}</tbody>
       </table>
-      <a className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white" href="/api/expenses/export/csv">CSVで出力する</a>
+      <button className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white" onClick={() => void downloadFile('/api/expenses/export/csv', 'journal.csv')} type="button">CSVで出力する</button>
     </div>
   );
 }

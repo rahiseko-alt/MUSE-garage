@@ -2,14 +2,14 @@ import type { Expense, MonthlySummary } from '@expense-tailor/shared';
 
 /** 月次集計: 科目別・支払方法別の合計。端数は切り捨てで統一。 */
 export function computeMonthlySummary(expenses: Expense[], month: string): MonthlySummary {
-  const inMonth = expenses.filter((expense) => expense.date.startsWith(month));
+  const inMonth = expenses.filter((expense) => expense.date !== null && expense.date.startsWith(month));
   const byCategory = new Map<string, number>();
   const byPaymentMethod = new Map<string, number>();
   let total = 0;
   let noReceiptCount = 0;
   let unclassifiedCount = 0;
   for (const expense of inMonth) {
-    const amount = Math.floor(expense.amount);
+    const amount = Math.floor(expense.amount ?? 0);
     total += amount;
     byCategory.set(expense.category, (byCategory.get(expense.category) ?? 0) + amount);
     byPaymentMethod.set(expense.paymentMethod, (byPaymentMethod.get(expense.paymentMethod) ?? 0) + amount);

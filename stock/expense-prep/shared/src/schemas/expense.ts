@@ -15,20 +15,22 @@ export const ExpenseCategorySchema = z.enum([
 ]);
 export type ExpenseCategory = z.infer<typeof ExpenseCategorySchema>;
 
-export const PaymentMethodSchema = z.enum(['cash', 'bank', 'owner']);
+export const PaymentMethodSchema = z.enum(['cash', 'bank', 'owner', 'unset']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 
 export const PaymentMethodLabels: Record<PaymentMethod, string> = {
   bank: '普通預金',
   cash: '現金',
   owner: '事業主借',
+  unset: '未設定',
 };
 
 export const ExpenseSchema = z.object({
-  amount: z.number().int(),
+  // OCRで読み取れなかった項目は 0 や当日で埋めず、未入力（null）のまま「要確認」にする。
+  amount: z.number().int().nullable(),
   category: ExpenseCategorySchema,
   createdAt: z.string(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   description: z.string().min(1),
   hasReceipt: z.boolean(),
   id: z.string().min(1),
@@ -37,6 +39,8 @@ export const ExpenseSchema = z.object({
   ocrText: z.string().nullable().optional(),
   payee: z.string(),
   paymentMethod: PaymentMethodSchema,
+  // 領収書の原本画像（server/data/uploads/ 以下の相対パス）。手入力の登録では null。
+  receiptImage: z.string().nullable().optional(),
   updatedAt: z.string(),
 });
 export type Expense = z.infer<typeof ExpenseSchema>;

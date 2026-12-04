@@ -17,11 +17,11 @@ export function ExpenseList({ error, expenses, loading, onDelete }: ExpenseListP
       <tbody>
         {expenses.map((expense) => (
           <tr key={expense.id} className={expense.category === '未分類' ? 'bg-red-50' : ''}>
-            <td className="p-2">{expense.date}</td>
+            <td className="p-2">{expense.date ?? '未入力（要確認）'}</td>
             <td className="p-2">{expense.description}{expense.ocrText ? <details className="mt-1"><summary className="cursor-pointer text-xs text-blue-700">OCR原文を見る</summary><p className="whitespace-pre-wrap text-xs text-gray-600">{expense.ocrText}</p></details> : null}</td>
             <td className="p-2">{expense.payee || '—'}</td>
             <td className="p-2"><span className={expense.category === '未分類' ? 'rounded bg-red-600 px-2 py-1 text-white' : 'rounded bg-blue-100 px-2 py-1'}>{expense.category}</span>{expense.matchedRule ? <span className="block text-xs text-gray-500">{expense.matchedRule}</span> : null}</td>
-            <td className="p-2 text-right">{expense.amount.toLocaleString()}円</td>
+            <td className="p-2 text-right">{expense.amount === null ? '未入力（要確認）' : `${expense.amount.toLocaleString()}円`}</td>
             <td className="p-2">{expense.hasReceipt ? 'あり' : 'なし'}</td>
             <td className="p-2"><button className="rounded border px-2 py-1" onClick={() => onDelete(expense.id)} type="button">削除</button></td>
           </tr>

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Invoice } from '@invoice-tailor/shared';
 import { saveStore } from '../lib/store.js';
+import { clearMailPassword } from '../lib/mail-secret.js';
 
 function offset(days: number): string {
   const d = new Date();
@@ -43,4 +44,5 @@ const seed: Invoice[] = [
 
 // Seed resets the whole store: sample invoices, no SMTP settings, no send history.
 saveStore({ invoices: seed, settings: null });
+clearMailPassword();
 console.log(`seeded ${seed.length} invoices`);

@@ -12,8 +12,8 @@ export function computeBudget(expenses: Expense[], month: string): BudgetResult 
     const totals = new Map<string, number>();
     let total = 0;
     for (const expense of expenses) {
-      if (!expense.date.startsWith(month)) continue;
-      const amount = Math.floor(expense.amount);
+      if (!expense.date || !expense.date.startsWith(month)) continue;
+      const amount = Math.floor(expense.amount ?? 0);
       total += amount;
       totals.set(expense.category, (totals.get(expense.category) ?? 0) + amount);
     }

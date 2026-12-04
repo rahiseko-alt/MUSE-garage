@@ -67,9 +67,9 @@ export function RecordCard({
               <td className="border border-gray-300 px-2 py-1 font-medium">{TERM_LABELS[term.key]}</td>
               <td className="border border-gray-300 px-2 py-1">{term.found ? term.value : '（書かれていません）'}</td>
               <td className="border border-gray-300 px-2 py-1">
-                {!term.found && <span className="rounded bg-yellow-200 px-2 py-0.5">要確認</span>}
-                {term.found && mismatchKeys.has(term.key) && <span className="rounded bg-red-200 px-2 py-0.5">標準と違いあり</span>}
-                {term.found && !mismatchKeys.has(term.key) && <span className="rounded bg-green-200 px-2 py-0.5">書かれている</span>}
+                {(!term.found || term.uncertain) && <span className="rounded bg-yellow-200 px-2 py-0.5">要確認</span>}
+                {term.found && !term.uncertain && mismatchKeys.has(term.key) && <span className="rounded bg-red-200 px-2 py-0.5">標準と違いあり</span>}
+                {term.found && !term.uncertain && !mismatchKeys.has(term.key) && <span className="rounded bg-green-200 px-2 py-0.5">書かれている</span>}
               </td>
             </tr>
           ))}

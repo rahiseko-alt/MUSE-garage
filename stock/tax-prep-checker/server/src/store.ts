@@ -1,70 +1,69 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { storeSchema, type Store } from "@tax-prep-checker/shared";
+import { seedStore } from "./seed.js";
 
-const dataDir = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
-const storePath = join(dataDir, "store.json");
-
-// 架空の見本データ（本物の顧客名・個人名・金額は使わない）
-export const seedStore: Store = {
-  settings: {
-    businessName: "サンプル商店",
-    filingType: "blue",
-    deadline: "2027-03-15",
-    enabledDeductions: [
-      "pension",
-      "health_insurance",
-      "life_insurance",
-      "hometown_tax",
-    ],
-    useAccountant: false,
-  },
-  checklist: [
-    { id: "inc-1", category: "income", name: "請求書の控え（1年分）", status: "done", note: "" },
-    { id: "inc-2", category: "income", name: "入金記録（通帳・売上明細）", status: "done", note: "" },
-    { id: "inc-3", category: "income", name: "売上台帳", status: "missing", note: "12月分が未入力" },
-    { id: "exp-1", category: "expense", name: "領収書・レシート", status: "done", note: "" },
-    { id: "exp-2", category: "expense", name: "クレジットカード明細", status: "done", note: "" },
-    { id: "exp-3", category: "expense", name: "家事按分のメモ", status: "missing", note: "按分の割合を決める" },
-    { id: "ded-1", category: "deductions", name: "控除証明書の一式（下の表）", status: "missing", note: "" },
-    { id: "ded-2", category: "deductions", name: "医療費の領収書まとめ", status: "not_needed", note: "" },
-    { id: "idn-1", category: "identity", name: "マイナンバーカード", status: "done", note: "" },
-    { id: "idn-2", category: "identity", name: "本人確認書類のコピー", status: "done", note: "" },
-    { id: "pri-1", category: "prior", name: "前年の申告書の控え", status: "done", note: "" },
-    { id: "pri-2", category: "prior", name: "開業届の控え", status: "done", note: "" },
-    { id: "pri-3", category: "prior", name: "青色申告承認申請書の控え", status: "missing", note: "税務署の受付印つき" },
-  ],
-  certificates: [
-    { id: "cert-1", kind: "pension", issuer: "サンプル年金事務所", status: "received", amount: 198000, note: "" },
-    { id: "cert-2", kind: "health_insurance", issuer: "サンプル市役所", status: "received", amount: 240000, note: "" },
-    { id: "cert-3", kind: "life_insurance", issuer: "見本生命保険", status: "reissue_needed", amount: 96000, note: "郵送で再発行を依頼する" },
-    { id: "cert-4", kind: "hometown_tax", issuer: "サンプル町（寄附金受領証明書）", status: "received", amount: 30000, note: "" },
-  ],
-  salesRecords: [
-    { id: "sale-1", client: "サンプル商事", month: "2026-04", invoiceAmount: 110000, paidAmount: 98901, withholding: 11099, hasPaymentStatement: true },
-    { id: "sale-2", client: "見本クライアント", month: "2026-05", invoiceAmount: 55000, paidAmount: 50000, withholding: 0, hasPaymentStatement: false },
-    { id: "sale-3", client: "サンプル商事", month: "2026-06", invoiceAmount: 110000, paidAmount: 98901, withholding: 11099, hasPaymentStatement: false },
-  ],
-};
+// 実行時データの置き場所。テスト用に APP_DATA_DIR で差し替えられる。
+export const dataDir =
+  process.env.APP_DATA_DIR ??
+  join(dirname(fileURLToPath(import.meta.url)), "..", "data");
+export const storePath = join(dataDir, "store.json");
+const backupPath = join(dataDir, "store.json.bak");
 
 export function loadStore(): Store {
   if (!existsSync(storePath)) {
-    saveStore(seedStore);
-    return structuredClone(seedStore);
+    // 初回起動: seed から実行時データを作る
+    const initial = structuredClone(seedStore);
+    saveStore(initial);
+    return initial;
   }
-  const parsed = storeSchema.safeParse(
-    JSON.parse(readFileSync(storePath, "utf-8")),
-  );
+  const raw = readFileSync(storePath, "utf-8");
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(raw);
+  } catch {
+    quarantineCorruptFile();
+    throw new Error(
+      "データファイル（store.json）が壊れています。壊れたファイルは退避しました。内容を確認してください。",
+    );
+  }
+  const parsed = storeSchema.safeParse(parsedJson);
   if (!parsed.success) {
-    // 壊れていたら見本で作り直す（graceful degradation）
-    saveStore(seedStore);
-    return structuredClone(seedStore);
+    quarantineCorruptFile();
+    throw new Error(
+      "データファイル（store.json）の形が正しくありません。壊れたファイルは退避しました。内容を確認してください。",
+    );
   }
   return parsed.data;
 }
 
+// 壊れたファイルを store.corrupt-<日時>.json へ退避する（空データで上書きしない）
+function quarantineCorruptFile(): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const dest = join(dataDir, `store.corrupt-${stamp}.json`);
+  try {
+    renameSync(storePath, dest);
+  } catch {
+    // 退避できなくても、呼び出し側でエラーを投げる
+  }
+}
+
 export function saveStore(store: Store): void {
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(storePath, JSON.stringify(store, null, 2), "utf-8");
+  // 直前の内容をバックアップに残す
+  if (existsSync(storePath)) {
+    copyFileSync(storePath, backupPath);
+  }
+  // 一時ファイルへ書いてからリネームする（原子的な保存）
+  const tmpPath = join(dataDir, `store.json.tmp-${process.pid}`);
+  writeFileSync(tmpPath, JSON.stringify(store, null, 2), "utf-8");
+  renameSync(tmpPath, storePath);
 }

@@ -19,7 +19,7 @@ export function compareWithStandards(
   const byKey = new Map<TermKey, ExtractedTerm>(terms.map((t) => [t.key, t]));
 
   const payment = byKey.get('paymentDue');
-  if (payment?.found) {
+  if (payment?.found && !payment.uncertain) {
     if (payment.metric === null) {
       mismatches.push({
         key: 'paymentDue',
@@ -38,7 +38,7 @@ export function compareWithStandards(
   }
 
   const revision = byKey.get('revisionScope');
-  if (revision?.found) {
+  if (revision?.found && !revision.uncertain) {
     if (revision.metric !== null && revision.metric >= 9999) {
       mismatches.push({
         key: 'revisionScope',
@@ -57,7 +57,7 @@ export function compareWithStandards(
   }
 
   const rights = byKey.get('rights');
-  if (rights?.found && rights.excerpt && !standards.allowRightsTransfer) {
+  if (rights?.found && !rights.uncertain && rights.excerpt && !standards.allowRightsTransfer) {
     const negated = /譲渡しない|譲渡しません|移転しない/.test(rights.excerpt);
     const transfers = /譲渡(する|します|した)|権利を移転/.test(rights.excerpt);
     if (transfers && !negated) {
@@ -71,7 +71,7 @@ export function compareWithStandards(
   }
 
   const cancellation = byKey.get('cancellation');
-  if (cancellation?.found && cancellation.excerpt && standards.cancellationRequiresProgressPayment) {
+  if (cancellation?.found && !cancellation.uncertain && cancellation.excerpt && standards.cancellationRequiresProgressPayment) {
     if (/支払わない|無償で解約|報酬なし/.test(cancellation.excerpt)) {
       mismatches.push({
         key: 'cancellation',

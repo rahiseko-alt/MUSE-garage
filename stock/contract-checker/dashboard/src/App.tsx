@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type CheckRecord, type StandardTerms } from './lib/api.js';
+import { api, ApiError, setAppToken, type CheckRecord, type StandardTerms } from './lib/api.js';
 import { StandardsPanel } from './components/StandardsPanel.js';
 import { AnalyzeForm } from './components/AnalyzeForm.js';
 import { RecordCard } from './components/RecordCard.js';
@@ -8,6 +8,8 @@ export function App() {
   const [records, setRecords] = useState<CheckRecord[]>([]);
   const [standards, setStandards] = useState<StandardTerms | null>(null);
   const [error, setError] = useState('');
+  const [needsToken, setNeedsToken] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -15,6 +17,7 @@ export function App() {
       setRecords(list);
       setStandards(std);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setNeedsToken(true);
       setError(e instanceof Error ? e.message : '読み込みに失敗しました');
     }
   }, []);
@@ -23,6 +26,32 @@ export function App() {
 
   const replace = (updated: CheckRecord) =>
     setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+
+  if (needsToken) {
+    return (
+      <main className="mx-auto max-w-md p-6">
+        <h1 className="text-xl font-bold">トークンが必要です</h1>
+        <p className="mt-2 text-sm text-gray-600">
+          起動時に表示されたトークン付きURL（?token=...）で開くか、トークンを入力してください。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="トークン"
+          />
+          <button
+            type="button"
+            className="rounded bg-blue-700 px-4 py-2 text-white"
+            onClick={() => { setAppToken(tokenInput.trim()); setNeedsToken(false); void load(); }}
+          >
+            保存して開く
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-4">
