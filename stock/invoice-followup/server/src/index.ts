@@ -29,8 +29,10 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4001);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  // Local-only: listen on the loopback address and print the token URL.
+  // Local-only: listen on the loopback address. The token is printed on its
+  // own line (never inside a URL) for the user to paste into the dashboard.
   app.listen(port, '127.0.0.1', () => {
-    console.log(`invoice-tailor server on http://127.0.0.1:${port}/?token=${getAppToken()}`);
+    console.log(`invoice-tailor server on http://127.0.0.1:${port}`);
+    console.log(`ログイン用トークン: ${getAppToken()}`);
   });
 }

@@ -11,6 +11,7 @@ import {
 } from '@expense-tailor/shared';
 import type { Expense } from '@expense-tailor/shared';
 import { getDataDir, loadExpenses, saveExpenses, sortExpenses } from '../lib/store.js';
+import { validateImageFile } from '../lib/image-format.js';
 import { validateRequest } from '../middleware/validate-request.js';
 import { analyzeExpense } from '../services/intelligence/analyze.js';
 import { formatJournalCsv, formatJournalView } from '../services/intelligence/format.js';
@@ -145,8 +146,9 @@ expensesRouter.post('/import-csv', validateRequest(CsvImportSchema), async (req,
 const uploadDir = path.join(getDataDir(), 'uploads');
 const photoUpload = multer({
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('画像ファイルを選んでください'));
+    // 受け付けるのは JPEG / PNG のみ。最終判定は保存後の実体検査で行う。
+    if (file.mimetype === 'image/jpeg' || file.mimetype === 'image/png') cb(null, true);
+    else cb(new Error('画像ファイル（JPEGまたはPNG）を選んでください'));
   },
   limits: { fileSize: 10 * 1024 * 1024 },
   storage: multer.diskStorage({
@@ -163,14 +165,6 @@ const photoUpload = multer({
     },
   }),
 });
-
-function isJpegOrPng(buffer: Buffer): boolean {
-  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  const isPng = buffer.length >= 8
-    && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
-    && buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a;
-  return isJpeg || isPng;
-}
 
 const uploadSingle = (req: Request, res: Response, next: NextFunction) => {
   photoUpload.single('photo')(req, res, (err: unknown) => {
@@ -189,11 +183,13 @@ expensesRouter.post('/from-photo', uploadSingle, async (req, res, next) => {
       return;
     }
     const imagePath = req.file.path;
-    // 拡張子・MIMEだけでなく、実体のマジックバイトで JPEG / PNG を確認する。
+    // 実体のマジックバイトで形式を判定し、MIME・拡張子の申告と一致するか確認する。
+    // 食い違うファイルは、保存した実体を消してから断る。
     const head = await fs.readFile(imagePath).then((buf) => buf.subarray(0, 8)).catch(() => Buffer.alloc(0));
-    if (!isJpegOrPng(head)) {
+    const validation = validateImageFile(head, req.file.mimetype, req.file.originalname);
+    if (!validation.ok) {
       await fs.unlink(imagePath).catch(() => undefined);
-      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: '画像の形式がJPEGまたはPNGではありません' } });
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: validation.reason } });
       return;
     }
     let ocrText: string;

@@ -57,14 +57,8 @@ export interface CsvImportResultDto {
 
 const TOKEN_KEY = 'appToken';
 
-/** URLの ?token= を取り込んで保持する。以後のAPI呼び出しはヘッダーで送る。 */
-export function captureTokenFromUrl(): string | null {
-  const fromUrl = new URLSearchParams(window.location.search).get('token');
-  if (fromUrl) {
-    sessionStorage.setItem(TOKEN_KEY, fromUrl);
-    window.history.replaceState({}, '', window.location.pathname);
-    return fromUrl;
-  }
+/** 保存済みのトークンを返す。トークンはURLでは渡さず、起動ログに出るものを入力欄から入れる。以後のAPI呼び出しはヘッダーで送る。 */
+export function loadStoredToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
 
@@ -122,7 +116,7 @@ export const api = {
   },
 };
 
-/** CSVなどのファイルを、トークン付きで取得してダウンロードする。 */
+/** CSVなどのファイルを、トークンをヘッダーに付けて取得してダウンロードする。 */
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const res = await fetch(path, { headers: authHeaders() });
   if (res.status === 401) throw new AuthRequiredError();

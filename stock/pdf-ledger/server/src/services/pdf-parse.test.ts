@@ -72,6 +72,23 @@ describe('parsePdfWithLimits', () => {
     expect((err as PdfParseError).status).toBe(408);
   });
 
+  it('sets a default worker memory limit of 256MB in the central limits', () => {
+    expect(PDF_LIMITS.maxMemoryMb).toBe(256);
+  });
+
+  it('rejects with a memory limit error when parsing exceeds the worker memory limit', async () => {
+    // 見本PDFの解析に要る量より小さい上限を渡し、上限超過の経路を通す。
+    // （極端に小さい値ではワーカー自体が起動できないため、起動できる
+    // 範囲で小さい値を使う。）
+    const data = new Uint8Array(readFileSync(samplePath));
+    const err = await parsePdfWithLimits(data, {
+      ...PDF_LIMITS, maxMemoryMb: 8,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PdfParseError);
+    expect((err as PdfParseError).code).toBe('PDF_MEMORY_LIMIT');
+    expect((err as PdfParseError).status).toBe(413);
+  });
+
   it('rejects a corrupt PDF as a parse failure', async () => {
     const data = new TextEncoder().encode('%PDF-1.7 this is not a real pdf body at all');
     const err = await parsePdfWithLimits(data).catch((e: unknown) => e);

@@ -46,6 +46,11 @@ describe('app token authentication', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects the correct token when it is passed in the URL query with 401', async () => {
+    const res = await call('/api/quotes?token=test-token-for-security-tests');
+    expect(res.status).toBe(401);
+  });
+
   it('accepts API calls with the APP_TOKEN token', async () => {
     const res = await call('/api/quotes', { 'x-app-token': 'test-token-for-security-tests' });
     expect(res.status).toBe(200);

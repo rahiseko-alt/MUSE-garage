@@ -56,7 +56,6 @@ app.get("*", (_req, res) => {
 
 const port = Number(process.env.PORT ?? 4006);
 app.listen(port, "127.0.0.1", () => {
-  console.log(
-    `content-planner server: http://127.0.0.1:${port}/?token=${appToken}`,
-  );
+  console.log(`content-planner server: http://127.0.0.1:${port}`);
+  console.log(`ログイン用トークン: ${appToken}`);
 });

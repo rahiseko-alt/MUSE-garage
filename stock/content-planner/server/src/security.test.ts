@@ -55,6 +55,19 @@ describe("requireAppToken", () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
+  it("URLクエリのトークンは受け付けず401にする", () => {
+    const mw = requireAppToken("test-token");
+    const res = mockRes();
+    const next = vi.fn() as unknown as NextFunction;
+    mw(
+      mockReq({ path: "/store", query: { token: "test-token" } }),
+      res,
+      next,
+    );
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it("ヘルスチェックはトークンなしで通す", () => {
     const mw = requireAppToken("test-token");
     const res = mockRes();

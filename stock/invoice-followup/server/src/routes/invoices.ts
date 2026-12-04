@@ -8,6 +8,7 @@ import { loadInvoices, saveInvoices } from '../lib/store.js';
 import { loadFullSmtpSettings } from './settings.js';
 import { csvCell } from '../lib/csv.js';
 import { isEmailAddress, isSmtpConfigured, sendMail } from '../services/mail-sender.js';
+import { sendFollowUpWithLock } from '../services/follow-up-send.js';
 import { calculateMoney } from '../services/money-calculator.js';
 import { analyzeInvoice } from '../services/intelligence/invoice-analyzer.js';
 import { detectGaps } from '../services/intelligence/gap-detector.js';
@@ -133,52 +134,42 @@ invoicesRouter.post('/:id/follow-up/send', validateRequest(SendFollowUpSchema), 
     return;
   }
 
-  const followUp = formatFollowUp(invoice, 'email', body.stage);
-
-  // Duplicate guard: the same stage to the same address is sent only once,
-  // unless the caller explicitly asks for a resend.
-  const alreadySent = (invoice.sendHistory ?? []).some(
-    (h) => h.format === 'email' && h.stage === followUp.stage && h.to === to,
-  );
-  if (alreadySent && !body.resend) {
+  // The send itself (with its duplicate-send lock) lives in the service:
+  // the lock entry is saved before the mail goes out, so concurrent sends
+  // of the same stage to the same address cannot both go through.
+  const result = await sendFollowUpWithLock({
+    store: { loadInvoices, saveInvoices },
+    sendMail,
+    invoiceId: invoice.id,
+    settings,
+    to: to as string,
+    stage: body.stage,
+    resend: body.resend,
+  });
+  if (result.kind === 'not-found') {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
+    return;
+  }
+  if (result.kind === 'already-sent') {
     res.status(409).json({
       error: { code: 'ALREADY_SENT', message: 'この段階のフォローは送信済みです。再送する場合は再送指定を付けてください' },
     });
     return;
   }
-
-  const subject = followUp.subject ?? 'ご請求のご案内';
-  let sent;
-  try {
-    sent = await sendMail(settings, { to: to as string, subject, text: followUp.body });
-  } catch (err) {
-    console.error('[mail] send failed:', err);
+  if (result.kind === 'in-progress') {
+    res.status(409).json({
+      error: { code: 'SEND_IN_PROGRESS', message: 'この段階のフォローは送信処理中です。完了してから再度お試しください' },
+    });
+    return;
+  }
+  if (result.kind === 'send-failed') {
+    console.error('[mail] send failed:', result.error);
     res.status(502).json({
       error: { code: 'SMTP_SEND_FAILED', message: 'メール送信に失敗しました。SMTP設定と接続を確認してください' },
     });
     return;
   }
-
-  const entry = {
-    id: randomUUID(),
-    sentAt: new Date().toISOString(),
-    stage: followUp.stage,
-    format: 'email' as const,
-    to: to as string,
-    subject,
-    ...(sent.messageId ? { messageId: sent.messageId } : {}),
-    ...(sent.previewUrl ? { previewUrl: sent.previewUrl } : {}),
-  };
-  // The send may have taken a while: reload the latest store and merge only
-  // the send history, so concurrent edits made during the send are not lost.
-  const freshInvoices = loadInvoices();
-  const freshIndex = freshInvoices.findIndex((i) => i.id === invoice.id);
-  if (freshIndex < 0) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } }); return; }
-  const fresh = freshInvoices[freshIndex];
-  fresh.sendHistory = [...(fresh.sendHistory ?? []), entry];
-  fresh.updatedAt = new Date().toISOString();
-  saveInvoices(freshInvoices);
-  res.status(201).json({ data: enrich(fresh) });
+  res.status(201).json({ data: enrich(result.invoice) });
 });
 
 invoicesRouter.get('/:id/follow-up', (req: Request, res: Response) => {

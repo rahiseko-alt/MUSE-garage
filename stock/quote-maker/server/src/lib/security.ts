@@ -86,11 +86,11 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// Every /api route except the health check needs the app token, either in the
-// x-app-token header or (for plain download links) the token query parameter.
+// Every /api route except the health check needs the app token in the
+// x-app-token header. A token in the URL query is never accepted: URLs leak
+// into logs and browser history.
 export function requireToken(req: Request, res: Response, next: NextFunction): void {
   const header = req.header('x-app-token');
-  const query = typeof req.query.token === 'string' ? req.query.token : undefined;
-  if (tokenMatches(header) || tokenMatches(query)) { next(); return; }
+  if (tokenMatches(header)) { next(); return; }
   res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'アプリトークンが必要です' } });
 }

@@ -37,5 +37,8 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4005);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  app.listen(port, '127.0.0.1', () => { console.log(`contract-checker server: http://127.0.0.1:${port}/?token=${appToken}`); });
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`contract-checker server: http://127.0.0.1:${port}`);
+    console.log(`ログイン用トークン: ${appToken}`);
+  });
 }

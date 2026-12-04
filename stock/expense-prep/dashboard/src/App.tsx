@@ -6,7 +6,7 @@ import { GapPanel } from './components/GapPanel.js';
 import { JournalPreview } from './components/JournalPreview.js';
 import { PhotoUploadForm } from './components/PhotoUploadForm.js';
 import { SummaryCards } from './components/SummaryCards.js';
-import { api, AuthRequiredError, captureTokenFromUrl, hasToken, setToken } from './lib/api.js';
+import { api, AuthRequiredError, hasToken, loadStoredToken, setToken } from './lib/api.js';
 import type { ExpenseDto, GapDto, JournalViewDto, MonthlySummaryDto } from './lib/api.js';
 
 export function App() {
@@ -17,7 +17,7 @@ export function App() {
   const [summary, setSummary] = useState<MonthlySummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [needsToken, setNeedsToken] = useState(() => { captureTokenFromUrl(); return !hasToken(); });
+  const [needsToken, setNeedsToken] = useState(() => { loadStoredToken(); return !hasToken(); });
   const [tokenInput, setTokenInput] = useState('');
 
   const refresh = useCallback(async () => {
@@ -54,7 +54,7 @@ export function App() {
             void refresh();
           }}
         >
-          <p className="text-sm text-gray-600">この道具はトークン付きのURLで開きます。サーバーの起動ログに出るURLから開き直すか、トークンを入力してください。</p>
+          <p className="text-sm text-gray-600">サーバーの起動ログに出る「ログイン用トークン」を入力してください。</p>
           <label className="block text-sm">トークン<input className="mt-1 w-full rounded border p-2" onChange={(e) => setTokenInput(e.target.value)} value={tokenInput} /></label>
           <button className="rounded bg-blue-600 px-4 py-2 text-white" type="submit">開く</button>
         </form>

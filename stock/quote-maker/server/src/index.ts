@@ -29,8 +29,10 @@ app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4003);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  // Local-only: listen on the loopback address and print the token URL.
+  // Local-only: listen on the loopback address. The token itself is printed
+  // on its own line; it is never embedded in a URL.
   app.listen(port, '127.0.0.1', () => {
-    console.log(`quote-maker server on http://127.0.0.1:${port}/?token=${getAppToken()}`);
+    console.log(`quote-maker server on http://127.0.0.1:${port}`);
+    console.log(`ログイン用トークン: ${getAppToken()}`);
   });
 }

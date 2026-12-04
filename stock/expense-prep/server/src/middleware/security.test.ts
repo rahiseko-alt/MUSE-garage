@@ -13,7 +13,7 @@ function request(path: string, headers: Record<string, string> = {}): Promise<{ 
   return new Promise((resolve, reject) => {
     const url = new URL(path, baseUrl);
     const req = http.request(
-      { headers, hostname: url.hostname, method: 'GET', path: url.pathname, port: url.port },
+      { headers, hostname: url.hostname, method: 'GET', path: url.pathname + url.search, port: url.port },
       (res) => {
         let body = '';
         res.on('data', (chunk) => { body += chunk; });
@@ -60,6 +60,11 @@ describe('security', () => {
 
   it('トークンが違うAPI呼び出しは401', async () => {
     const res = await request('/api/expenses', { 'x-app-token': 'wrong-token' });
+    expect(res.status).toBe(401);
+  });
+
+  it('URLクエリのトークンは受け付けず401', async () => {
+    const res = await request(`/api/expenses?token=${TOKEN}`);
     expect(res.status).toBe(401);
   });
 

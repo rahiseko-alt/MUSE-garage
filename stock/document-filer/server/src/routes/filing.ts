@@ -10,6 +10,7 @@ import { loadStore, resetStoreToSeed, saveStore } from '../lib/store.js';
 import { csvCell } from '../lib/csv.js';
 import { validateRequest } from '../middleware/error-handler.js';
 import { buildPlan, ensureDataDirs, executePlan, inboxDir, listInboxFiles } from '../services/filer.js';
+import { getLastRecovery } from '../services/recovery.js';
 
 export const filingRouter = Router();
 
@@ -32,7 +33,13 @@ function placeSamples(): void {
 
 filingRouter.get('/data', (_req, res) => {
   const store = loadStore();
-  res.json({ data: { rules: store.rules, ledger: store.ledger, inboxFiles: listInboxFiles() } });
+  // 起動時の復旧で「要確認」になった分を、画面でも知らせる。
+  const recoveryNotices = getLastRecovery()?.notices ?? [];
+  res.json({
+    data: {
+      rules: store.rules, ledger: store.ledger, inboxFiles: listInboxFiles(), recoveryNotices,
+    },
+  });
 });
 
 // 初期化の対象は台帳と規則（store）だけ。受け取りフォルダ・保存フォルダ

@@ -168,7 +168,6 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 app.listen(PORT, "127.0.0.1", () => {
-  console.log(
-    `tax-prep-checker server: http://127.0.0.1:${PORT}/?token=${appToken}`,
-  );
+  console.log(`tax-prep-checker server: http://127.0.0.1:${PORT}`);
+  console.log(`ログイン用トークン: ${appToken}`);
 });

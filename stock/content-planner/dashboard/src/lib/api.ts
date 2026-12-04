@@ -26,22 +26,8 @@ export interface StateData {
   today: string;
 }
 
-// 起動URL（?token=...）からトークンを取り込み、以後は sessionStorage に保持する
-function captureTokenFromUrl(): void {
-  const params = new URLSearchParams(window.location.search);
-  const t = params.get("token");
-  if (t) {
-    sessionStorage.setItem("appToken", t);
-    params.delete("token");
-    const q = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      window.location.pathname + (q ? `?${q}` : ""),
-    );
-  }
-}
-captureTokenFromUrl();
+// トークンはURLでは渡さない。起動ログに出るものを入力欄から受け取り、
+// 以後は sessionStorage に保持してヘッダーで送る。
 
 export function setAppToken(t: string): void {
   sessionStorage.setItem("appToken", t);
